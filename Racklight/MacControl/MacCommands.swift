@@ -205,6 +205,10 @@ enum MacCommands {
     /// script, external monitors through m1ddc when it's installed (Homebrew puts it
     /// outside an SSH session's PATH, so its usual places are checked too).
     static func brightness() -> String {
+        RacklightTools.whenInstalled(#""$T" displays"#, otherwise: brightnessFallback())
+    }
+
+    private static func brightnessFallback() -> String {
         swiftScript(brightnessScript, "list") + "\n" + #"""
         M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
         if [ -n "$M" ]; then
@@ -231,13 +235,12 @@ enum MacCommands {
         let clamped = min(max(level, 0), 1)
         switch display.source {
         case .builtIn(let id):
-            return swiftScript(brightnessScript, "set \(id) \(String(format: "%.3f", clamped))")
+            let level = String(format: "%.3f", clamped)
+            return RacklightTools.whenInstalled(#""$T" brightness set "# + "\(id) \(level)",
+                                                otherwise: swiftScript(brightnessScript, "set \(id) \(level)"))
         case .ddc(let display, let max):
             let value = Int((clamped * Double(max)).rounded())
-            return """
-            M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
-            [ -n "$M" ] && "$M" display '\(display)' set luminance \(value) 2>/dev/null
-            """
+            return ddcSet(display, "luminance", value)
         case .fixed:
             return nil
         }
@@ -247,9 +250,18 @@ enum MacCommands {
     static func setMonitorVolume(_ level: Double, for display: MacDisplay) -> String? {
         guard case .ddc(let target, _) = display.source else { return nil }
         let value = Int((min(max(level, 0), 1) * Double(display.volumeMax)).rounded())
-        return """
-        M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
-        [ -n "$M" ] && "$M" display '\(target)' set volume \(value) 2>/dev/null
+        return ddcSet(target, "volume", value)
+    }
+
+    /// Racklight Tools when installed, else m1ddc. The tool only knows monitors by
+    /// UUID; if it can't find this one, m1ddc gets a turn.
+    private static func ddcSet(_ display: String, _ control: String, _ value: Int) -> String {
+        """
+        T=\(RacklightTools.path)
+        { [ -x "$T" ] && "$T" ddc '\(display)' set \(control) \(value) 2>/dev/null; } || {
+          M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
+          [ -n "$M" ] && "$M" display '\(display)' set \(control) \(value) 2>/dev/null
+        }
         """
     }
 
@@ -347,6 +359,10 @@ enum MacCommands {
     /// Otherwise SwitchAudioSource from Homebrew, otherwise reports `#none`.
     static func audioOutputs(switchTo id: Int? = nil) -> String {
         let action = id.map { "set \($0)" } ?? "list"
+        return RacklightTools.whenInstalled(#""$T" audio "# + action, otherwise: audioFallback(action: action, id: id))
+    }
+
+    private static func audioFallback(action: String, id: Int?) -> String {
         let sasArgs = id.map { "-t output -i \($0)" } ?? "-a -t output -f json; echo '#current'; \"$SAS\" -c -t output -f json"
         return swiftScript(audioScript, action, otherwise: """
         SAS=$(command -v SwitchAudioSource || ls /opt/homebrew/bin/SwitchAudioSource /usr/local/bin/SwitchAudioSource 2>/dev/null | head -1)
@@ -605,5 +621,62 @@ enum MacCommands {
         case let string as String: return string.uppercased() == "TRUE" || string.lowercased() == "yes"
         default: return false
         }
+    }
+}
+
+/// Racklight's own Mac tool (RacklightTool/ in this repo), shipped gzipped inside
+/// the app. When the user taps Install, it's copied over SFTP into
+/// ~/Library/Application Support/Racklight/ on the Mac. It does what otherwise
+/// needs Xcode's Command Line Tools, m1ddc or SwitchAudioSource, and it only runs
+/// when Racklight calls it over SSH.
+enum RacklightTools {
+    /// The version inside this app (`toolVersion` in RacklightTool/main.swift).
+    static let bundledVersion = 1
+
+    /// The folder, relative to the home folder (for SFTP).
+    static let folder = "Library/Application Support/Racklight"
+    /// The tool's path for the shell, quoted.
+    static let path = #""$HOME/Library/Application Support/Racklight/racklight-tool""#
+
+    static var archive: Data? {
+        Bundle.main.url(forResource: "racklight-tool", withExtension: "gz").flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// "52 KB", for the install offer.
+    static let archiveSize: String = {
+        let bytes = Bundle.main.url(forResource: "racklight-tool", withExtension: "gz")
+            .flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }()
+
+    /// Runs `command` (which refers to the tool as `"$T"`) when the tool is
+    /// installed, otherwise `fallback`.
+    static func whenInstalled(_ command: String, otherwise fallback: String) -> String {
+        "T=\(path)\nif [ -x \"$T\" ]; then\n\(command)\nelse\n\(fallback)\nfi"
+    }
+
+    /// Prints "racklight-tool N", or "none".
+    static let status = "T=\(path); if [ -x \"$T\" ]; then \"$T\" version 2>/dev/null || echo broken; else echo none; fi"
+
+    static let prepare = #"mkdir -p "$HOME/Library/Application Support/Racklight" && echo ready"#
+
+    /// After the archive is uploaded as .racklight-tool.gz: unpack beside the old
+    /// copy, then swap it in with a rename. Never rewrite a binary in place: on
+    /// Apple silicon the kernel would kill it for a stale code signature.
+    static let finish = #"""
+    cd "$HOME/Library/Application Support/Racklight" && gunzip -f .racklight-tool.gz && chmod 755 .racklight-tool && mv -f .racklight-tool racklight-tool && ./racklight-tool version
+    """#
+
+    static let remove = #"""
+    cd "$HOME/Library/Application Support/Racklight" 2>/dev/null && rm -f racklight-tool .racklight-tool .racklight-tool.gz; rmdir "$HOME/Library/Application Support/Racklight" 2>/dev/null; echo removed
+    """#
+
+    /// The installed version from `status` or `finish` output.
+    static func parseVersion(_ text: String) -> Int? {
+        text.split(separator: "\n").lazy.compactMap { line -> Int? in
+            let parts = line.split(separator: " ")
+            guard parts.count == 2, parts[0] == "racklight-tool" else { return nil }
+            return Int(parts[1])
+        }.first
     }
 }

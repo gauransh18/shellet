@@ -7,6 +7,8 @@ import NIOSSH
 /// builds can swap in canned output (`-rlMockMac YES`).
 protocol MacLink: AnyObject {
     func run(_ command: String) async throws -> String
+    /// Writes a file on the Mac. A relative path is from the account's home folder.
+    func upload(_ data: Data, to path: String) async throws
     func close() async
 }
 
@@ -68,6 +70,23 @@ final class SSHMacLink: MacLink {
         do {
             var buffer = try await client.executeCommand(command, maxResponseSize: 4 * 1024 * 1024)
             return buffer.readString(length: buffer.readableBytes) ?? ""
+        } catch {
+            throw MacLinkError.commandFailed
+        }
+    }
+
+    func upload(_ data: Data, to path: String) async throws {
+        do {
+            let sftp = try await client.openSFTP()
+            do {
+                try await sftp.withFile(filePath: path, flags: [.write, .create, .truncate]) { file in
+                    try await file.write(ByteBuffer(bytes: data))
+                }
+                try await sftp.close()
+            } catch {
+                try? await sftp.close()
+                throw error
+            }
         } catch {
             throw MacLinkError.commandFailed
         }

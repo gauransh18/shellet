@@ -344,7 +344,9 @@ struct MacControlsSection: View {
             .sensoryFeedback(.selection, trigger: volume.muted) { _, _ in Haptics.isEnabled }
             .animation(Feel.swap, value: volume.level == nil)
 
-            if controls.audioTool == .unavailable && controls.volume?.level == nil {
+            if soundNeedsTools {
+                toolsOffer(p, "To choose where the Mac plays sound from here, install Racklight Tools on it.")
+            } else if controls.audioTool == .unavailable && controls.volume?.level == nil {
                 Text("To switch where the sound plays from here, install Xcode's Command Line Tools on the Mac (xcode-select --install) or SwitchAudioSource (brew install switchaudio-osx).")
                     .font(.caption)
                     .foregroundStyle(p.secondary)
@@ -366,7 +368,7 @@ struct MacControlsSection: View {
                         brightnessRow(p, display)
                     }
                 }
-                if !fixed.isEmpty || !controls.brightnessAvailable {
+                if !fixedText(fixed).isEmpty {
                     if !adjustable.isEmpty { Rectangle().fill(p.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14) }
                     Label(fixedText(fixed), systemImage: "info.circle")
                         .font(.footnote)
@@ -376,7 +378,90 @@ struct MacControlsSection: View {
                 }
             }
             .paletteCard(p)
+
+            if brightnessNeedsTools || (controls.toolsOutdated && controls.toolsChecked) {
+                toolsOffer(p, controls.toolsOutdated
+                           ? "A newer Racklight Tools comes with this version of Racklight."
+                           : "To set this Mac's built-in display and monitors from here, install Racklight Tools on it.")
+            } else if controls.toolsChecked {
+                toolsFooter(p)
+            }
         }
+    }
+
+    // MARK: Racklight Tools
+
+    /// Brightness needs the tool: no way to set the built-in display, or monitors
+    /// that only DDC could reach.
+    private var brightnessNeedsTools: Bool {
+        guard controls.toolsChecked, controls.toolsVersion == nil else { return false }
+        return !controls.brightnessAvailable || (!controls.hasM1ddc && controls.displays.contains { $0.brightness == nil })
+    }
+
+    private var soundNeedsTools: Bool {
+        controls.toolsChecked && controls.toolsVersion == nil && controls.audioTool == .unavailable
+    }
+
+    private func toolsOffer(_ p: SkinPalette, _ reason: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(reason, systemImage: "wrench.and.screwdriver")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(p.text)
+            Text("Racklight copies a small tool (\(RacklightTools.archiveSize)) to ~/Library/Application Support/Racklight on the Mac. No admin password, nothing running in the background: it runs only when Racklight asks, and you can remove it here.")
+                .font(.caption)
+                .foregroundStyle(p.secondary)
+            Button {
+                Haptics.open()
+                Task { await controls.installTools() }
+            } label: {
+                Label(controls.isInstallingTools ? "Installing…"
+                      : controls.toolsVersion == nil ? "Install Racklight Tools" : "Update Racklight Tools",
+                      systemImage: "arrow.down.circle")
+                    .labelStyle(WideLabel())
+            }
+            .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
+            .disabled(controls.isInstallingTools)
+        }
+        .padding(14)
+        .paletteCard(p)
+    }
+
+    /// Under the Brightness card: whether Racklight Tools is in use, with Remove; or,
+    /// when this Mac manages without it (developer tools and m1ddc installed), a
+    /// quiet offer, since the tool is faster and doesn't depend on them.
+    private func toolsFooter(_ p: SkinPalette) -> some View {
+        HStack(spacing: 8) {
+            if controls.toolsVersion != nil {
+                Label("Using Racklight Tools on this Mac", systemImage: "checkmark.seal")
+                    .font(.caption)
+                    .foregroundStyle(p.secondary)
+                Spacer(minLength: 8)
+                Menu {
+                    Button("Remove from this Mac", systemImage: "trash", role: .destructive) {
+                        Task { await controls.removeTools() }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(p.secondary)
+                        .frame(width: 32, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Racklight Tools options")
+            } else {
+                Label("Faster controls with Racklight Tools (\(RacklightTools.archiveSize), removable)", systemImage: "wrench.and.screwdriver")
+                    .font(.caption)
+                    .foregroundStyle(p.secondary)
+                Spacer(minLength: 8)
+                Button(controls.isInstallingTools ? "Installing…" : "Install") {
+                    Haptics.open()
+                    Task { await controls.installTools() }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(p.accent)
+                .disabled(controls.isInstallingTools)
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     private func brightnessRow(_ p: SkinPalette, _ display: MacDisplay) -> some View {
@@ -439,13 +524,15 @@ struct MacControlsSection: View {
 
     private func fixedText(_ fixed: [MacDisplay]) -> String {
         var parts: [String] = []
-        if !controls.brightnessAvailable && !controls.displays.contains(where: \.isMonitor) {
+        if !controls.brightnessAvailable && !controls.displays.contains(where: \.isMonitor) && !brightnessNeedsTools {
             parts.append("Changing brightness from here needs Xcode's Command Line Tools on the Mac (xcode-select --install).")
         }
         if !fixed.isEmpty {
             let names = fixed.map(\.name).joined(separator: " and ")
             if controls.hasM1ddc {
                 parts.append("\(names) \(fixed.count == 1 ? "doesn't" : "don't") take brightness commands over the cable (Sidecar never does): use \(fixed.count == 1 ? "its" : "their") own controls.")
+            } else if brightnessNeedsTools {
+                parts.append("\(names) \(fixed.count == 1 ? "sets its" : "set their") own brightness for now. Sidecar follows the iPad.")
             } else {
                 parts.append("\(names) \(fixed.count == 1 ? "sets its" : "set their") own brightness. To dim monitors from here on an Apple silicon Mac, install m1ddc on it (brew install m1ddc). Sidecar follows the iPad.")
             }

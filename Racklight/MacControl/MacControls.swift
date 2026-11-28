@@ -30,8 +30,15 @@ final class MacControls {
     private(set) var displays: [MacDisplay] = []
     /// False when the Mac lacks the developer tools the brightness script needs.
     private(set) var brightnessAvailable = true
-    /// m1ddc is installed, so monitors can be dimmed over DDC.
+    /// m1ddc (or Racklight Tools) is installed, so monitors can be dimmed over DDC.
     private(set) var hasM1ddc = false
+    /// The Racklight Tools version on the Mac; nil when not installed (or not checked).
+    private(set) var toolsVersion: Int?
+    /// Whether the last refresh managed to check for Racklight Tools.
+    private(set) var toolsChecked = false
+    private(set) var isInstallingTools = false
+
+    var toolsOutdated: Bool { (toolsVersion ?? .max) < RacklightTools.bundledVersion }
 
     var currentOutput: AudioOutput? { audioOutputs.first(where: \.isCurrent) }
     /// True while Racklight's own `caffeinate` is keeping the display awake.
@@ -110,6 +117,7 @@ final class MacControls {
         async let awakeText = try? link.run(MacCommands.isKeptAwake)
         async let outputsText = try? link.run(MacCommands.audioOutputs())
         async let brightnessText = try? link.run(MacCommands.brightness())
+        async let toolsText = try? link.run(RacklightTools.status)
         battery = await batteryText.flatMap(MacCommands.parseBattery)
         keptAwake = await awakeText?.contains("yes") ?? false
         if let text = await outputsText {
@@ -120,6 +128,10 @@ final class MacControls {
             brightnessAvailable = parsed.scriptAvailable
             hasM1ddc = parsed.m1ddc
             displays = parsed.displays
+        }
+        if let text = await toolsText {
+            toolsVersion = RacklightTools.parseVersion(text)
+            toolsChecked = true
         }
         volume = await volumeText.map(MacCommands.parseVolume)
         bluetooth = await bluetoothText.map(MacCommands.parseBluetooth) ?? []
@@ -134,6 +146,45 @@ final class MacControls {
         if let text = try? await link.run(MacCommands.stats) {
             stats = MacCommands.parseStats(text)
         }
+    }
+
+    // MARK: Racklight Tools
+
+    /// Copies Racklight Tools to the Mac (or replaces an older copy), then reads
+    /// everything again so the controls it unlocks appear. Only on the user's tap.
+    func installTools() async {
+        guard let link, !isInstallingTools else { return }
+        guard let archive = RacklightTools.archive else {
+            notice = Notice(text: "This copy of Racklight doesn't include its Mac tools.", isError: true)
+            return
+        }
+        isInstallingTools = true
+        defer { isInstallingTools = false }
+        do {
+            guard try await link.run(RacklightTools.prepare).contains("ready") else { throw MacLinkError.commandFailed }
+            try await link.upload(archive, to: RacklightTools.folder + "/.racklight-tool.gz")
+            let output = try await link.run(RacklightTools.finish)
+            guard let version = RacklightTools.parseVersion(output) else { throw MacLinkError.commandFailed }
+            toolsVersion = version
+            Haptics.success()
+            notice = Notice(text: "Racklight Tools installed on \(machine.name).", isError: false)
+        } catch {
+            Haptics.error()
+            notice = Notice(text: "Couldn't install Racklight Tools on \(machine.name).", isError: true)
+        }
+        await refresh()
+    }
+
+    func removeTools() async {
+        guard let link else { return }
+        let output = (try? await link.run(RacklightTools.remove)) ?? ""
+        if output.contains("removed") {
+            toolsVersion = nil
+            notice = Notice(text: "Racklight Tools removed from \(machine.name).", isError: false)
+        } else {
+            notice = Notice(text: "Couldn't remove Racklight Tools.", isError: true)
+        }
+        await refresh()
     }
 
     /// Follows the slider: sends the latest value at most every ~150 ms per display.
@@ -288,6 +339,14 @@ final class MacControls {
 /// Canned Mac output for screenshots and UI work without a real Mac
 /// (`-rlMockMac YES`). Actions succeed and change nothing.
 final class MockMacLink: MacLink {
+    /// Without Racklight Tools the mock Mac has no m1ddc either, so the install
+    /// offer shows.
+    private var toolsInstalled = false
+
+    func upload(_ data: Data, to path: String) async throws {
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
     func run(_ command: String) async throws -> String {
         try? await Task.sleep(for: .milliseconds(250))
         switch command {
@@ -307,9 +366,22 @@ final class MockMacLink: MacLink {
         case MacCommands.isKeptAwake:
             return "no"
         case MacCommands.brightness():
-            return "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440\nRLB\t17\t0\t-1\t1135x789\n#m1ddc\nRLD\t1\t40\t100\tXV272U F3\tB6194C66-9517-4244-A813-E7F8A6F8AFA5\t30\t100"
+            let displays = "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440\nRLB\t17\t0\t-1\t1135x789"
+            return toolsInstalled
+                ? displays + "\n#m1ddc\nRLD\t1\t40\t100\tXV272U F3\tB6194C66-9517-4244-A813-E7F8A6F8AFA5\t30\t100"
+                : displays
         case MacCommands.audioOutputs():
             return "#swift\nRL\t112\t0\t0\tXV272U F3\nRL\t98\t1\t1\tMacBook Pro Speakers\nRL\t140\t0\t1\tAirPods Pro"
+        case RacklightTools.status:
+            return toolsInstalled ? "racklight-tool \(RacklightTools.bundledVersion)" : "none"
+        case RacklightTools.prepare:
+            return "ready"
+        case RacklightTools.finish:
+            toolsInstalled = true
+            return "racklight-tool \(RacklightTools.bundledVersion)"
+        case RacklightTools.remove:
+            toolsInstalled = false
+            return "removed"
         default:
             // Brightness and volume writes answer like m1ddc.
             return command.contains(" set ") ? "Writing" : ""

@@ -61,3 +61,19 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Racklight connects to computers on your local network to show and control their screens."
+        # The tool build below runs xcrun and writes into the app bundle.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      # The Mac control tool (RacklightTool/) the app installs on a Mac over SSH when
+      # the user asks. Built for macOS and shipped gzipped as a resource.
+      - name: Build Racklight Tools for Mac
+        script: |
+          "$SRCROOT/scripts/build-racklight-tool.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+        inputFiles:
+          - $(SRCROOT)/scripts/build-racklight-tool.sh
+          - $(SRCROOT)/RacklightTool/main.swift
+          - $(SRCROOT)/RacklightTool/Displays.swift
+          - $(SRCROOT)/RacklightTool/DDC.swift
+          - $(SRCROOT)/RacklightTool/Audio.swift
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/racklight-tool.gz
