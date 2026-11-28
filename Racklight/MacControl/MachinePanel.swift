@@ -392,11 +392,19 @@ struct MacControlsSection: View {
     }
 
     private func fixedText(_ fixed: [MacDisplay]) -> String {
-        if !controls.brightnessAvailable {
-            return "Changing brightness from here needs Xcode's Command Line Tools on the Mac (xcode-select --install)."
+        var parts: [String] = []
+        if !controls.brightnessAvailable && !controls.displays.contains(where: \.isMonitor) {
+            parts.append("Changing brightness from here needs Xcode's Command Line Tools on the Mac (xcode-select --install).")
         }
-        let names = fixed.map(\.name).joined(separator: " and ")
-        return "\(names) \(fixed.count == 1 ? "sets its" : "set their") own brightness: use the monitor's buttons, or the iPad for Sidecar. macOS can only change built-in screens."
+        if !fixed.isEmpty {
+            let names = fixed.map(\.name).joined(separator: " and ")
+            if controls.hasM1ddc {
+                parts.append("\(names) \(fixed.count == 1 ? "doesn't" : "don't") take brightness commands over the cable (Sidecar never does): use \(fixed.count == 1 ? "its" : "their") own controls.")
+            } else {
+                parts.append("\(names) \(fixed.count == 1 ? "sets its" : "set their") own brightness. To dim monitors from here on an Apple silicon Mac, install m1ddc on it (brew install m1ddc). Sidecar follows the iPad.")
+            }
+        }
+        return parts.joined(separator: " ")
     }
 
     private func outputPicker(_ p: SkinPalette, current: AudioOutput?) -> some View {

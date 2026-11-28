@@ -44,15 +44,32 @@ enum AudioOutputTool: Equatable {
 
 /// One of the Mac's displays, for the brightness slider.
 struct MacDisplay: Identifiable, Equatable {
-    /// CoreGraphics display ID.
-    var id: Int
-    var isBuiltIn: Bool
-    /// 0…1, or nil when macOS can't set it (external monitors, Sidecar).
-    var brightness: Double?
-    /// "1512x982"
-    var size: String
+    enum Source: Equatable {
+        /// Built-in screens, through DisplayServices (CoreGraphics display ID).
+        case builtIn(Int)
+        /// External monitors over DDC with m1ddc (its `display list` number) and
+        /// the monitor's maximum brightness value.
+        /// `display` is the monitor's UUID (or m1ddc's list number when there's none).
+        case ddc(display: String, max: Int)
+        /// A display macOS reports but nothing here can dim (Sidecar, monitors
+        /// without m1ddc). CoreGraphics display ID.
+        case fixed(Int)
+    }
 
-    var name: String { isBuiltIn ? "Built-in display" : "Display \(size.replacingOccurrences(of: "x", with: "×"))" }
+    var source: Source
+    var name: String
+    /// 0…1, or nil when it can't be set.
+    var brightness: Double?
+
+    var id: String {
+        switch source {
+        case .builtIn(let id): "builtin-\(id)"
+        case .ddc(let display, _): "ddc-\(display)"
+        case .fixed(let id): "fixed-\(id)"
+        }
+    }
+
+    var isMonitor: Bool { if case .ddc = source { true } else { false } }
 }
 
 struct BluetoothDevice: Identifiable, Equatable {
@@ -180,12 +197,41 @@ enum MacCommands {
 
     // MARK: Brightness
 
-    /// Lists displays with their brightness, or sets one (0…1).
-    static func brightness(set id: Int? = nil, to level: Double? = nil) -> String {
-        if let id, let level {
-            return swiftScript(brightnessScript, "set \(id) \(String(format: "%.3f", min(max(level, 0), 1)))")
+    /// Lists displays with their brightness: built-in screens through a Swift
+    /// script, external monitors through m1ddc when it's installed (Homebrew puts it
+    /// outside an SSH session's PATH, so its usual places are checked too).
+    static func brightness() -> String {
+        swiftScript(brightnessScript, "list") + "\n" + #"""
+        M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
+        if [ -n "$M" ]; then
+          echo '#m1ddc'
+          "$M" display list 2>/dev/null | while IFS= read -r line; do
+            n=$(printf '%s' "$line" | sed -n 's/^\[\([0-9]*\)\].*/\1/p'); [ -n "$n" ] || continue
+            name=$(printf '%s' "$line" | sed 's/^\[[0-9]*\] //; s/ ([^)]*)$//')
+            v=$("$M" display "$n" get luminance 2>/dev/null) || v=-1
+            x=$("$M" display "$n" max luminance 2>/dev/null) || x=100
+            uuid=$(printf '%s' "$line" | sed -n 's/.*(\([0-9A-Fa-f-]*\))$/\1/p')
+            printf 'RLD\t%s\t%s\t%s\t%s\t%s\n' "$n" "$v" "$x" "$name" "$uuid"
+          done
+        fi
+        """#
+    }
+
+    /// Sets one display's brightness (0…1).
+    static func setBrightness(_ level: Double, for display: MacDisplay) -> String? {
+        let clamped = min(max(level, 0), 1)
+        switch display.source {
+        case .builtIn(let id):
+            return swiftScript(brightnessScript, "set \(id) \(String(format: "%.3f", clamped))")
+        case .ddc(let display, let max):
+            let value = Int((clamped * Double(max)).rounded())
+            return """
+            M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
+            [ -n "$M" ] && "$M" display '\(display)' set luminance \(value) 2>/dev/null
+            """
+        case .fixed:
+            return nil
         }
-        return swiftScript(brightnessScript, "list")
     }
 
     /// Built-in displays through DisplayServices (what the brightness keys use).
@@ -204,6 +250,10 @@ enum MacCommands {
     let get = symbol("DisplayServicesGetBrightness", GetBrightness.self)
     let set = symbol("DisplayServicesSetBrightness", SetBrightness.self)
     let can = symbol("DisplayServicesCanChangeBrightness", CanChange.self)
+    // Same UUIDs m1ddc lists, so monitors it controls can be matched up.
+    typealias MakeUUID = @convention(c) (UInt32) -> Unmanaged<CFUUID>?
+    let makeUUID = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGDisplayCreateUUIDFromDisplayID")
+        .map { unsafeBitCast($0, to: MakeUUID.self) }
     let args = CommandLine.arguments
     if args.count > 3, args[1] == "set", let id = UInt32(args[2]), let value = Float(args[3]), let set {
         print(set(id, max(0, min(1, value))) == 0 ? "ok" : "error")
@@ -216,19 +266,53 @@ enum MacCommands {
         for id in ids.prefix(Int(count)) {
             var level: Float = -1
             let adjustable = (can?(id) ?? false) && (get?(id, &level) ?? -1) == 0
-            print("RLB\t\(id)\t\(CGDisplayIsBuiltin(id) != 0 ? 1 : 0)\t\(adjustable ? level : -1)\t\(CGDisplayPixelsWide(id))x\(CGDisplayPixelsHigh(id))")
+            let uuid = makeUUID?(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? ""
+            print("RLB\t\(id)\t\(CGDisplayIsBuiltin(id) != 0 ? 1 : 0)\t\(adjustable ? level : -1)\t\(CGDisplayPixelsWide(id))x\(CGDisplayPixelsHigh(id))\t\(uuid)")
         }
     }
     """#
 
-    static func parseBrightness(_ text: String) -> [MacDisplay] {
-        text.split(separator: "\n").compactMap { line in
-            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard f.count == 5, f[0] == "RLB", let id = Int(f[1]), let level = Double(f[3]) else { return nil }
-            return MacDisplay(id: id, isBuiltIn: f[2] == "1", brightness: level >= 0 ? level : nil, size: f[4])
+    /// `(displays, scriptAvailable, m1ddcInstalled)`.
+    static func parseBrightness(_ text: String) -> (displays: [MacDisplay], scriptAvailable: Bool, m1ddc: Bool) {
+        var builtIn: [MacDisplay] = []
+        var others: [(id: Int, size: String, uuid: String)] = []
+        var monitors: [MacDisplay] = []
+        var monitorUUIDs: Set<String> = []
+        func isUUID(_ text: String) -> Bool {
+            !text.isEmpty && text.allSatisfy { $0.isHexDigit || $0 == "-" }
         }
-        // Adjustable ones first.
-        .sorted { ($0.brightness != nil ? 0 : 1, $0.id) < ($1.brightness != nil ? 0 : 1, $1.id) }
+        for line in text.split(separator: "\n") {
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            let uuid = f.count > 5 ? f[5].uppercased() : ""
+            if f.count >= 5, f[0] == "RLB", let id = Int(f[1]), let level = Double(f[3]) {
+                if f[2] == "1" {
+                    builtIn.append(MacDisplay(source: .builtIn(id), name: "Built-in display",
+                                              brightness: level >= 0 ? level : nil))
+                } else {
+                    others.append((id, f[4].replacingOccurrences(of: "x", with: "×"), uuid))
+                }
+            } else if f.count >= 5, f[0] == "RLD", let index = Int(f[1]) {
+                let max = Int(f[3]).flatMap { $0 > 0 ? $0 : nil } ?? 100
+                let value = Double(f[2]).flatMap { $0 >= 0 ? min($0 / Double(max), 1) : nil }
+                // A monitor that doesn't answer DDC is listed with the others.
+                if let value {
+                    let display = isUUID(uuid) ? uuid : String(index)
+                    monitors.append(MacDisplay(source: .ddc(display: display, max: max), name: f[4], brightness: value))
+                    if isUUID(uuid) { monitorUUIDs.insert(uuid) }
+                }
+            }
+        }
+        let m1ddc = text.contains("#m1ddc")
+        // External displays nothing here can dim. With m1ddc, the ones it controls
+        // are already listed by name; the rest (Sidecar, monitors without DDC) remain.
+        // Matched by UUID when both sides have one; otherwise by count, from the end.
+        let leftover = others.allSatisfy { isUUID($0.uuid) } && monitorUUIDs.count == monitors.count
+            ? others.filter { !monitorUUIDs.contains($0.uuid) }
+            : Array(others.suffix(max(others.count - monitors.count, 0)))
+        let fixed = leftover.map {
+            MacDisplay(source: .fixed($0.id), name: "Display \($0.size)", brightness: nil)
+        }
+        return (builtIn + monitors + fixed, text.contains("#swift"), m1ddc)
     }
 
     // MARK: Sound output

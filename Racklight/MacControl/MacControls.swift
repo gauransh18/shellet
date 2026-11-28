@@ -30,6 +30,8 @@ final class MacControls {
     private(set) var displays: [MacDisplay] = []
     /// False when the Mac lacks the developer tools the brightness script needs.
     private(set) var brightnessAvailable = true
+    /// m1ddc is installed, so monitors can be dimmed over DDC.
+    private(set) var hasM1ddc = false
 
     var currentOutput: AudioOutput? { audioOutputs.first(where: \.isCurrent) }
     /// True while Racklight's own `caffeinate` is keeping the display awake.
@@ -47,7 +49,7 @@ final class MacControls {
 
     @ObservationIgnored private var link: MacLink?
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
-    @ObservationIgnored private var brightnessTasks: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored private var brightnessTasks: [String: Task<Void, Never>] = [:]
 
     init(machine: Machine) {
         self.machine = machine
@@ -113,8 +115,10 @@ final class MacControls {
             (audioTool, audioOutputs) = MacCommands.parseAudioOutputs(text)
         }
         if let text = await brightnessText {
-            brightnessAvailable = text.contains("#swift")
-            displays = MacCommands.parseBrightness(text)
+            let parsed = MacCommands.parseBrightness(text)
+            brightnessAvailable = parsed.scriptAvailable
+            hasM1ddc = parsed.m1ddc
+            displays = parsed.displays
         }
         volume = await volumeText.map(MacCommands.parseVolume)
         bluetooth = await bluetoothText.map(MacCommands.parseBluetooth) ?? []
@@ -139,8 +143,10 @@ final class MacControls {
         brightnessTasks[display.id] = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, let link = self?.link else { return }
-            let result = (try? await link.run(MacCommands.brightness(set: display.id, to: level))) ?? ""
-            if !result.contains("ok") {
+            guard let command = MacCommands.setBrightness(level, for: display) else { return }
+            let result = (try? await link.run(command)) ?? ""
+            // DisplayServices prints "ok"; m1ddc prints "Writing N".
+            if !result.contains("ok") && !result.contains("Writing") {
                 self?.notice = Notice(text: "Couldn't change the brightness of \(display.name).", isError: true)
             }
         }
@@ -275,7 +281,7 @@ final class MockMacLink: MacLink {
         case MacCommands.isKeptAwake:
             return "no"
         case MacCommands.brightness():
-            return "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440"
+            return "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440\nRLB\t17\t0\t-1\t1135x789\n#m1ddc\nRLD\t1\t40\t100\tXV272U F3"
         case MacCommands.audioOutputs():
             return "#swift\nRL\t112\t0\t0\tXV272U F3\nRL\t98\t1\t1\tMacBook Pro Speakers\nRL\t140\t0\t1\tAirPods Pro"
         default:
