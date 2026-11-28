@@ -107,11 +107,7 @@ struct MachinePanel: View {
 
     private func header(_ p: SkinPalette) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: machine.symbolName)
-                .font(.system(size: 26, weight: .medium))
-                .foregroundStyle(p.onAccent)
-                .frame(width: 58, height: 58)
-                .paletteCard(p, fill: p.accent)
+            MachineBadge(symbol: machine.symbolName, size: 58, mood: Hello.Mood(status))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(machine.name)

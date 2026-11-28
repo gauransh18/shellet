@@ -3,7 +3,7 @@ import SwiftUI
 /// The looks Racklight can wear. Each one is a complete set of views in its own
 /// namespace (`Neon`, `Paper`, `Console`, `Modular`, `Pop`); this type picks between them.
 enum Skin: String, CaseIterable, Identifiable {
-    case neon, paper, console, modular, pop
+    case neon, paper, console, modular, pop, hello
 
     static let storageKey = "appearance.skin"
     static let `default` = Skin.console
@@ -17,6 +17,7 @@ enum Skin: String, CaseIterable, Identifiable {
         case .console: "Console"
         case .modular: "Modular"
         case .pop: "Pop"
+        case .hello: "Hello"
         }
     }
 
@@ -27,12 +28,13 @@ enum Skin: String, CaseIterable, Identifiable {
         case .console: "Terminal black, heavy capitals, red for alerts."
         case .modular: "Every machine a hardware module: brushed metal, screws, a gauge for each link."
         case .pop: "Bright colours, thick outlines, chunky buttons you push into the page."
+        case .hello: "Plain and quiet, with a face on every computer that shows how it's doing."
         }
     }
 
     var colorScheme: ColorScheme {
         switch self {
-        case .paper, .pop: .light
+        case .paper, .pop, .hello: .light
         case .neon, .console, .modular: .dark
         }
     }
@@ -44,6 +46,7 @@ enum Skin: String, CaseIterable, Identifiable {
         case .console: Console.Theme.phosphor
         case .modular: Modular.Theme.amber
         case .pop: Pop.Theme.ink
+        case .hello: Hello.Theme.blue
         }
     }
 
@@ -55,6 +58,7 @@ enum Skin: String, CaseIterable, Identifiable {
         case .console: Console.Theme.backgroundUIColor
         case .modular: Modular.Theme.backgroundUIColor
         case .pop: Pop.Theme.backgroundUIColor
+        case .hello: Hello.Theme.backgroundUIColor
         }
     }
 
@@ -172,6 +176,8 @@ struct SkinKeyStyle: ButtonStyle {
             Modular.KeyStyle(labelColor: destructive ? Modular.Theme.ledRed : Modular.Theme.ink).makeBody(configuration: configuration)
         case .pop:
             Pop.KeyStyle(fill: destructive ? Pop.Theme.tomato : Pop.Theme.paper).makeBody(configuration: configuration)
+        case .hello:
+            Hello.KeyStyle(tint: destructive ? Hello.Theme.red : Hello.Theme.ink).makeBody(configuration: configuration)
         }
     }
 }
@@ -188,6 +194,7 @@ struct SkinPrimaryStyle: ButtonStyle {
         case .console: Console.CommandButtonStyle().makeBody(configuration: configuration)
         case .modular: Modular.PrimaryButtonStyle().makeBody(configuration: configuration)
         case .pop: Pop.PrimaryButtonStyle().makeBody(configuration: configuration)
+        case .hello: Hello.PrimaryButtonStyle().makeBody(configuration: configuration)
         }
     }
 }
@@ -202,6 +209,7 @@ extension Skin {
         case .console: Console.ScanlineBackdrop()
         case .modular: Modular.Backdrop()
         case .pop: Pop.Backdrop()
+        case .hello: Hello.Backdrop()
         }
     }
 
@@ -213,6 +221,7 @@ extension Skin {
         case .console: Console.EditorHero(machine: machine)
         case .modular: Modular.EditorHero(machine: machine)
         case .pop: Pop.EditorHero(machine: machine)
+        case .hello: Hello.EditorHero(machine: machine)
         }
     }
 
@@ -222,6 +231,7 @@ extension Skin {
         case .console: Text("[ \(text) ]").telemetry(.caption2, weight: .semibold)
         case .modular: Text(text).font(Modular.silkscreen(12, weight: .bold)).tracking(1.5).textCase(.uppercase)
         case .pop: Text(text).font(Pop.rounded(14, weight: .heavy)).textCase(nil)
+        case .hello: Text(text).font(Hello.rounded(14)).textCase(nil)
         case .neon, .paper: Text(text)
         }
     }
@@ -243,6 +253,7 @@ extension Skin {
         case .console: Console.Theme.dim
         case .modular: Modular.Theme.amber
         case .pop: Pop.Theme.mint
+        case .hello: Hello.Theme.blue
         }
     }
 
@@ -254,6 +265,7 @@ extension Skin {
         case .console: Console.ConnectingCard(name: name, onCancel: onCancel)
         case .modular: Modular.ConnectingCard(name: name, onCancel: onCancel)
         case .pop: Pop.ConnectingCard(name: name, onCancel: onCancel)
+        case .hello: Hello.ConnectingCard(name: name, onCancel: onCancel)
         }
     }
 
@@ -284,6 +296,10 @@ extension Skin {
                 .fill(Pop.Theme.background)
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Pop.Theme.ink, lineWidth: Pop.Theme.outline))
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Pop.Theme.ink).offset(x: 4, y: 4))
+        case .hello:
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Hello.Theme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Hello.Theme.ink, lineWidth: Hello.Theme.line))
         }
     }
 
@@ -305,6 +321,7 @@ extension Skin {
             // Pop's hard shadow is drawn by its press style; add it here.
             Pop.MachineTile(machine: machine, status: status, isConnecting: false)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Pop.Theme.ink).offset(x: 5, y: 5))
+        case .hello: Hello.MachineTile(machine: machine, status: status, isConnecting: false)
         }
     }
 }
@@ -362,6 +379,11 @@ extension Skin {
                         strokeWidth: Pop.Theme.outline, text: Pop.Theme.ink, secondary: Pop.Theme.muted,
                         accent: Pop.Theme.lemon, onAccent: Pop.Theme.ink, danger: Pop.Theme.tomato, radius: 18,
                         hardShadow: true, titleFont: Pop.rounded(26, weight: .black), labelFont: Pop.rounded(15))
+        case .hello:
+            SkinPalette(background: Hello.Theme.background, surface: Hello.Theme.surface, stroke: Hello.Theme.ink,
+                        strokeWidth: Hello.Theme.line, text: Hello.Theme.ink, secondary: Hello.Theme.muted,
+                        accent: Hello.Theme.blue, onAccent: .white, danger: Hello.Theme.red, radius: Hello.Theme.radius,
+                        titleFont: Hello.rounded(26, weight: .bold), labelFont: Hello.rounded(15))
         }
     }
 }
@@ -410,6 +432,30 @@ struct PaletteTileButtonStyle: ButtonStyle {
             .brightness(configuration.isPressed ? -0.06 : 0)
             .feelPressEffect(configuration.isPressed)
             .contentShape(Rectangle())
+        }
+    }
+}
+
+/// A computer's icon in headers (the Dashboard, the machine panel). Hello draws
+/// the computer's face instead, in the mood its status calls for.
+struct MachineBadge: View {
+    let symbol: String
+    var size: CGFloat = 52
+    var mood: Hello.Mood = .happy
+
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        if skin == .hello {
+            Hello.Face(mood: mood, shell: Hello.Shell(symbol: symbol), size: size * 0.92)
+                .frame(width: size, height: size)
+        } else {
+            let p = skin.palette
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.46, weight: .medium))
+                .foregroundStyle(p.onAccent)
+                .frame(width: size, height: size)
+                .paletteCard(p, fill: p.accent)
         }
     }
 }

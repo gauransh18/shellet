@@ -22,6 +22,7 @@ struct MachineListView: View {
             case .console: Console.Home(model: model).transition(.opacity)
             case .modular: Modular.Home(model: model).transition(.opacity)
             case .pop: Pop.Home(model: model).transition(.opacity)
+            case .hello: Hello.Home(model: model).transition(.opacity)
             }
         }
         .refreshable { await store.checkAll() }

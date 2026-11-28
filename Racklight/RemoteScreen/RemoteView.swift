@@ -647,11 +647,7 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
 
     private func header(_ p: SkinPalette) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: machine?.symbolName ?? "display")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(p.onAccent)
-                .frame(width: 52, height: 52)
-                .paletteCard(p, fill: p.accent)
+            MachineBadge(symbol: machine?.symbolName ?? "display", size: 52)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.machineName)
