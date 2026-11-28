@@ -8,6 +8,8 @@ enum Preferences {
     static let naturalScrolling = "trackpad.naturalScrolling"
     static let reactiveGrid = "trackpad.grid"
     static let padShowsScreen = "pad.showsScreen"
+    static let showsModifiers = "keys.showsModifiers"
+    static let seenTutorial = "tutorial.seen"
 
     // Screen
     static let zoomLens = "screen.lens"

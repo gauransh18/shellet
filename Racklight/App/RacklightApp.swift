@@ -24,6 +24,7 @@ struct RootView: View {
     let browser: BonjourBrowser
 
     @AppStorage(Skin.storageKey) private var skin: Skin = .default
+    @AppStorage(Preferences.seenTutorial) private var seenTutorial = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -33,6 +34,11 @@ struct RootView: View {
                 // with a fade; going back is the mirror.
                 RemoteView(session: session, store: store)
                     .transition(pageTransition(from: .trailing))
+            } else if !seenTutorial {
+                // First launch: what to turn on on the Mac, before the machine list
+                // starts looking (and iOS asks about the local network).
+                TutorialView(mode: .firstLaunch) { seenTutorial = true }
+                    .transition(.opacity)
             } else {
                 MachineListView(session: session, store: store, browser: browser)
                     .transition(pageTransition(from: .leading))
@@ -44,6 +50,7 @@ struct RootView: View {
         // A new look is the same place with other content: a crossfade.
         .animation(reduceMotion ? Feel.reduced : Feel.swap, value: skin)
         .animation(reduceMotion ? Feel.reduced : Feel.panel, value: isRemote)
+        .animation(reduceMotion ? Feel.reduced : Feel.panel, value: seenTutorial)
         // The connecting card leaves quicker than things arrive.
         .animation(reduceMotion ? Feel.reduced : Feel.exit, value: session.phase == .connected)
         .onChange(of: session.phase) { old, phase in

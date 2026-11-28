@@ -197,6 +197,7 @@ final class VNCSession {
             framebuffer = nil
             controlCredentials = nil
             typingFocus = nil
+            heldModifiers = [:]
             renderer.reset()
             stats.stop()
             phase = .disconnected(message)
@@ -346,6 +347,7 @@ final class VNCSession {
         pressedButtons.remove(button.rawValue)
         markInput()
         connection.mouseButtonUp(button, x: x, y: y)
+        releaseOnceModifiers()
     }
 
     func click(_ button: VNCMouseButton, at point: CGPoint) {
@@ -366,8 +368,13 @@ final class VNCSession {
         markInput()
         lastKeyAt = CACurrentMediaTime()
         bridge?.watchForTyping()
+        // A modifier held from the modifier keys is already down; pressing and
+        // releasing it here would let go of it on the Mac.
+        let held = heldModifiers.keys.map(\.key)
+        let keys = keys.filter { !held.contains($0) }
         keys.forEach { connection.keyDown($0) }
         keys.reversed().forEach { connection.keyUp($0) }
+        releaseOnceModifiers()
     }
 
     func keyDown(_ key: VNCKeyCode) {
@@ -379,6 +386,49 @@ final class VNCSession {
 
     func keyUp(_ key: VNCKeyCode) {
         connection?.keyUp(key)
+        if !MacModifier.allCases.contains(where: { $0.key == key }) { releaseOnceModifiers() }
+    }
+
+    #if DEBUG
+    /// Simulator UI checks without a server: the session pages over a blank screen.
+    func pretendConnected(name: String) {
+        machineName = name
+        framebufferSize = CGSize(width: 1920, height: 1080)
+        phase = .connected
+    }
+    #endif
+
+    // MARK: Modifier keys
+
+    /// How a modifier from the modifier keys is held: `.once` lets go after the
+    /// next key or click (⌘, then C, copies); `.locked` stays down until tapped
+    /// again (⌘ held while clicking several files, or ⌘ held while tapping Tab).
+    enum ModifierHold { case once, locked }
+
+    /// ⌃ ⌥ ⇧ ⌘ currently held down on the Mac from the modifier keys.
+    private(set) var heldModifiers: [MacModifier: ModifierHold] = [:]
+
+    /// Holds a modifier down on the Mac (`once` or `locked`), or lets go of it (nil).
+    func setModifier(_ modifier: MacModifier, _ hold: ModifierHold?) {
+        let wasDown = heldModifiers[modifier] != nil
+        heldModifiers[modifier] = hold
+        guard let connection else { return }
+        if hold != nil && !wasDown {
+            markInput()
+            connection.keyDown(modifier.key)
+        } else if hold == nil && wasDown {
+            connection.keyUp(modifier.key)
+        }
+    }
+
+    /// Lets go of every held modifier, so none stays down on the Mac.
+    func releaseModifiers() {
+        for modifier in Array(heldModifiers.keys) { setModifier(modifier, nil) }
+    }
+
+    /// After a key or a click: lets go of the modifiers held for just that one.
+    private func releaseOnceModifiers() {
+        for (modifier, hold) in heldModifiers where hold == .once { setModifier(modifier, nil) }
     }
 
     func type(_ text: String) {

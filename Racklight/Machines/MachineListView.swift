@@ -187,6 +187,10 @@ struct MachineListView: View {
     private func applyLaunchArguments() {
         #if DEBUG
         let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "rlFakeSession") {
+            session.pretendConnected(name: "Test Mac")
+            return
+        }
         guard let host = defaults.string(forKey: "rlHost"), defaults.bool(forKey: "rlAutoConnect") else { return }
         if let path = defaults.string(forKey: "rlRenderPath").flatMap(FrameRenderer.Path.init(rawValue:)) {
             session.renderPath = path

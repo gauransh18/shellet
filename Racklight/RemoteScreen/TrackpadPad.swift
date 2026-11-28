@@ -444,6 +444,7 @@ struct TrackpadSurface: View {
     let session: VNCSession
     @Binding var showsScreen: Bool
     @Binding var keyboardVisible: Bool
+    @Binding var showsModifiers: Bool
     var dictating = false
     var onDictate: () -> Void = {}
 
@@ -528,6 +529,11 @@ struct TrackpadSurface: View {
             .animation(reduceMotion ? Feel.reduced : Feel.pop, value: flash)
             .animation(Feel.swap, value: hasTouched)
 
+            if showsModifiers {
+                ModifierRow(session: session)
+                    .transition(.opacity)
+            }
+
             HStack(spacing: 8) {
                 Button {
                     Haptics.choice()
@@ -538,6 +544,8 @@ struct TrackpadSurface: View {
                 .accessibilityLabel(keyboardVisible ? "Hide keyboard" : "Show keyboard")
 
                 DictateButton(dictating: dictating, action: onDictate)
+
+                ModifierToggle(isOn: $showsModifiers)
 
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
@@ -560,6 +568,7 @@ struct TrackpadSurface: View {
             .buttonStyle(SkinKeyStyle(skin: skin))
         }
         .animation(reduceMotion ? Feel.reduced : Feel.panel, value: showsScreen)
+        .animation(reduceMotion ? Feel.reduced : Feel.panel, value: showsModifiers)
 
     }
 

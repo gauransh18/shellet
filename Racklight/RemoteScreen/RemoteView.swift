@@ -78,6 +78,7 @@ struct RemoteView: View {
     @AppStorage(Preferences.page) private var page: SessionPage = .trackpad
     @AppStorage(Preferences.screenInput) private var screenInput: InputMode = .touch
     @AppStorage(Preferences.padShowsScreen) private var padShowsScreen = false
+    @AppStorage(Preferences.showsModifiers) private var showsModifiers = false
     @State private var keyboardVisible = false
     @State private var dictation = Dictation()
     /// The dictation card is up (listening or not).
@@ -112,6 +113,9 @@ struct RemoteView: View {
                         .frame(width: width)
                     screenPage
                         .frame(width: width)
+                        // The screen fills the safe areas above and below, but must
+                        // never spill sideways onto the Trackpad page next to it.
+                        .mask { Rectangle().ignoresSafeArea(edges: .vertical) }
                 }
                 .frame(width: width, alignment: .leading)
                 .offset(x: -CGFloat(page.index) * width + banded(drag, width: width))
@@ -192,14 +196,21 @@ struct RemoteView: View {
                 dictating = false
             }
         }
+        .onChange(of: showsModifiers) { _, shown in
+            if !shown { session.releaseModifiers() }
+        }
         .onAppear { Haptics.prepare() }
-        .onDisappear { dictation.clear() }
+        .onDisappear {
+            dictation.clear()
+            session.releaseModifiers()
+        }
     }
 
     // MARK: Pages
 
     private var trackpadPage: some View {
         TrackpadSurface(session: session, showsScreen: $padShowsScreen, keyboardVisible: $keyboardVisible,
+                        showsModifiers: $showsModifiers,
                         dictating: dictating, onDictate: toggleDictation)
             .padding(.top, pageInset)
             .padding(.horizontal, 12)
@@ -230,21 +241,42 @@ struct RemoteView: View {
     }
 
     private var screenKeys: some View {
-        HStack(spacing: 6) {
-            Menu {
-                Picker("Control with", selection: Binding(get: { screenInput }, set: { new in
-                    guard new != screenInput else { return }
-                    Haptics.choice()
-                    screenInput = new
-                })) {
-                    Label("Touch the screen", systemImage: InputMode.touch.symbol).tag(InputMode.touch)
-                    Label("Trackpad on the screen", systemImage: InputMode.trackpad.symbol).tag(InputMode.trackpad)
-                }
-            } label: {
-                Image(systemName: screenInput.symbol)
+        VStack(spacing: 8) {
+            if showsModifiers {
+                ModifierRow(session: session)
+                    .transition(.opacity)
             }
-            .accessibilityLabel("Control with")
-            .accessibilityValue(screenInput.menuTitle)
+            screenKeyBar
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background { skin.controlBarBackground }
+        .animation(reduceMotion ? Feel.reduced : Feel.panel, value: showsModifiers)
+    }
+
+    /// The full row of keys where it fits; on a narrow phone (or with the display
+    /// key too) "Control with" and Full screen move into the More menu, so the bar
+    /// never grows wider than the page.
+    private var screenKeyBar: some View {
+        ViewThatFits(in: .horizontal) {
+            keyBar(showsMode: true, showsFullScreen: true)
+            keyBar(showsMode: true, showsFullScreen: false)
+            keyBar(showsMode: false, showsFullScreen: false)
+        }
+        .buttonStyle(SkinKeyStyle(skin: skin))
+    }
+
+    private func keyBar(showsMode: Bool, showsFullScreen: Bool) -> some View {
+        HStack(spacing: 6) {
+            if showsMode {
+                Menu {
+                    inputModePicker
+                } label: {
+                    Image(systemName: screenInput.symbol)
+                }
+                .accessibilityLabel("Control with")
+                .accessibilityValue(screenInput.menuTitle)
+            }
 
             if session.displays.count > 1 {
                 DisplayMenu(session: session)
@@ -257,6 +289,8 @@ struct RemoteView: View {
                 session.press([.escape])
             }
 
+            ModifierToggle(isOn: $showsModifiers)
+
             Button {
                 Haptics.choice()
                 keyboardVisible.toggle()
@@ -267,15 +301,19 @@ struct RemoteView: View {
 
             DictateButton(dictating: dictating, action: toggleDictation)
 
-            Button {
-                fullScreen = true
-                keyboardVisible = false
-            } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+            if showsFullScreen {
+                Button(action: enterFullScreen) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .accessibilityLabel("Full screen")
             }
-            .accessibilityLabel("Full screen")
 
             Menu {
+                if !showsMode { inputModePicker }
+                if !showsFullScreen {
+                    Button("Full screen", systemImage: "arrow.up.left.and.arrow.down.right", action: enterFullScreen)
+                }
+                if !showsMode || !showsFullScreen { Divider() }
                 Button("Send Tab", systemImage: "arrow.right.to.line") {
                     Haptics.key()
                     session.press([.tab])
@@ -290,10 +328,22 @@ struct RemoteView: View {
             }
             .accessibilityLabel("More")
         }
-        .buttonStyle(SkinKeyStyle(skin: skin))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background { skin.controlBarBackground }
+    }
+
+    private var inputModePicker: some View {
+        Picker("Control with", selection: Binding(get: { screenInput }, set: { new in
+            guard new != screenInput else { return }
+            Haptics.choice()
+            screenInput = new
+        })) {
+            Label("Touch the screen", systemImage: InputMode.touch.symbol).tag(InputMode.touch)
+            Label("Trackpad on the screen", systemImage: InputMode.trackpad.symbol).tag(InputMode.trackpad)
+        }
+    }
+
+    private func enterFullScreen() {
+        fullScreen = true
+        keyboardVisible = false
     }
 
     // MARK: Dictation

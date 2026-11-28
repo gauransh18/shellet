@@ -13,6 +13,7 @@ struct AppearanceSettings: View {
     @AppStorage(Preferences.lensMagnification) private var lensMagnification = 2.5
     @AppStorage(Preferences.followTyping) private var followTyping = true
     @Environment(\.dismiss) private var dismiss
+    @State private var showingTutorial = false
 
     var body: some View {
         NavigationStack {
@@ -91,6 +92,19 @@ struct AppearanceSettings: View {
                 }
 
                 Section {
+                    Button {
+                        Haptics.open()
+                        showingTutorial = true
+                    } label: {
+                        Label("How to use Racklight", systemImage: "questionmark.circle")
+                    }
+                } header: {
+                    Text("Help")
+                } footer: {
+                    Text("What to turn on on your Mac, and how the pages, gestures and keys work.")
+                }
+
+                Section {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
                 }
             }
@@ -113,6 +127,12 @@ struct AppearanceSettings: View {
         .preferredColorScheme(skin.colorScheme)
         .tint(skin.tint)
         .animation(Feel.swap, value: skin)
+        .fullScreenCover(isPresented: $showingTutorial) {
+            TutorialView(mode: .revisit) { showingTutorial = false }
+                .environment(\.skin, skin)
+                .preferredColorScheme(skin.colorScheme)
+                .tint(skin.tint)
+        }
     }
 }
 
