@@ -96,12 +96,13 @@ enum DisplayLayout {
         var best: (displays: [Display], score: Double)?
         for arrangement in arrangements where !arrangement.isEmpty {
             for rule in Rule.allCases {
-                let rects = pixelRects(arrangement, rule: rule)
-                let bounds = rects.reduce(CGRect.null) { $0.union($1) }
-                guard abs(bounds.width - size.width) <= 4, abs(bounds.height - size.height) <= 4 else { continue }
-                let score = agreement(rects, size: size, isContent: isContent)
-                let displays = zip(rects, arrangement).map { Display(frame: $0, nativeSize: $1.pixelSize) }
-                if score > (best?.score ?? 0) { best = (displays, score) }
+                for rects in layouts(arrangement, rule: rule) {
+                    let bounds = rects.reduce(CGRect.null) { $0.union($1) }
+                    guard abs(bounds.width - size.width) <= 4, abs(bounds.height - size.height) <= 4 else { continue }
+                    let score = agreement(rects, size: size, isContent: isContent)
+                    let displays = zip(rects, arrangement).map { Display(frame: $0, nativeSize: $1.pixelSize) }
+                    if score > (best?.score ?? 0) { best = (displays, score) }
+                }
             }
             // The first saved arrangement that fits at all is the current one.
             if best != nil { break }
@@ -112,13 +113,19 @@ enum DisplayLayout {
         }
     }
 
-    /// Converts one arrangement to pixel rectangles under a rule, with the
-    /// top-left display corner at (0, 0). Each display covers its whole stretch of
-    /// the layout, so under the covering rules a display can come out stretched.
-    static func pixelRects(_ arrangement: [Arranged], rule: Rule) -> [CGRect] {
+    /// Every way a rule can lay out the arrangement in pixels. The adjacent rules
+    /// can give more than one (see `adjacentLayouts`); the others give one.
+    static func layouts(_ arrangement: [Arranged], rule: Rule) -> [[CGRect]] {
         if rule == .adjacent || rule == .adjacentLowerScale {
-            return adjacentRects(arrangement, lowerScale: rule == .adjacentLowerScale)
+            return adjacentLayouts(arrangement, lowerScale: rule == .adjacentLowerScale)
         }
+        return [pixelRects(arrangement, rule: rule)]
+    }
+
+    /// Converts one arrangement to pixel rectangles under a covering or uniform
+    /// rule, with the top-left display corner at (0, 0). Each display covers its
+    /// whole stretch of the layout, so a display can come out stretched.
+    static func pixelRects(_ arrangement: [Arranged], rule: Rule) -> [CGRect] {
         let scales = arrangement.map(\.scale)
         func mapper(_ axis: KeyPath<CGRect, CGFloat>, _ end: KeyPath<CGRect, CGFloat>) -> (CGFloat) -> CGFloat {
             switch rule {
@@ -157,50 +164,70 @@ enum DisplayLayout {
     }
 
     /// Places displays edge to edge from the main display outwards.
-    private static func adjacentRects(_ arrangement: [Arranged], lowerScale: Bool) -> [CGRect] {
+    ///
+    /// A display touching two placed ones (a monitor beside both the MacBook and the
+    /// Sidecar iPad above it) can land in a different place depending on which it's
+    /// placed against, and both can fill the framebuffer exactly. So every choice
+    /// is returned, and `place` keeps the one that matches the picture.
+    private static func adjacentLayouts(_ arrangement: [Arranged], lowerScale: Bool) -> [[CGRect]] {
         guard !arrangement.isEmpty else { return [] }
-        var placed: [Int: CGRect] = [:]
         let anchor = arrangement.firstIndex { $0.origin == .zero } ?? 0
-        placed[anchor] = CGRect(origin: .zero, size: arrangement[anchor].pixelSize)
+        var results: [[CGRect]] = []
 
+        func extend(_ placed: [Int: CGRect]) {
+            guard results.count < 32 else { return }
+            // The first unplaced display (in saved order) touching a placed one.
+            for i in arrangement.indices where placed[i] == nil {
+                let options = adjacentOptions(for: i, placed: placed, in: arrangement, lowerScale: lowerScale)
+                guard !options.isEmpty else { continue }
+                for rect in options {
+                    var next = placed
+                    next[i] = rect
+                    extend(next)
+                }
+                return
+            }
+            // Anything not touching another display: its point origin at its own scale.
+            var done = placed
+            for (i, d) in arrangement.enumerated() where done[i] == nil {
+                done[i] = CGRect(origin: CGPoint(x: d.origin.x * d.scale, y: d.origin.y * d.scale), size: d.pixelSize)
+            }
+            let rects = arrangement.indices.map { done[$0]! }
+            let minX = rects.map(\.minX).min() ?? 0, minY = rects.map(\.minY).min() ?? 0
+            results.append(rects.map { $0.offsetBy(dx: -minX, dy: -minY).integral })
+        }
+
+        extend([anchor: CGRect(origin: .zero, size: arrangement[anchor].pixelSize)])
+        return results
+    }
+
+    /// Where display `i` goes against each placed display it touches, in saved
+    /// order, without duplicates.
+    private static func adjacentOptions(for i: Int, placed: [Int: CGRect], in arrangement: [Arranged],
+                                        lowerScale: Bool) -> [CGRect] {
         func touches(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 1 }
         func overlaps(_ a0: CGFloat, _ a1: CGFloat, _ b0: CGFloat, _ b1: CGFloat) -> Bool {
             min(a1, b1) - max(a0, b0) > 0
         }
-
-        var progress = true
-        while placed.count < arrangement.count && progress {
-            progress = false
-            for (i, d) in arrangement.enumerated() where placed[i] == nil {
-                for (j, p) in placed {
-                    let parent = arrangement[j], df = d.frame, pf = parent.frame
-                    let s = lowerScale ? min(d.scale, parent.scale) : d.scale
-                    let size = d.pixelSize
-                    var rect: CGRect?
-                    if touches(df.minX, pf.maxX), overlaps(df.minY, df.maxY, pf.minY, pf.maxY) {
-                        rect = CGRect(x: p.maxX, y: p.minY + (df.minY - pf.minY) * s, width: size.width, height: size.height)
-                    } else if touches(df.maxX, pf.minX), overlaps(df.minY, df.maxY, pf.minY, pf.maxY) {
-                        rect = CGRect(x: p.minX - size.width, y: p.minY + (df.minY - pf.minY) * s, width: size.width, height: size.height)
-                    } else if touches(df.minY, pf.maxY), overlaps(df.minX, df.maxX, pf.minX, pf.maxX) {
-                        rect = CGRect(x: p.minX + (df.minX - pf.minX) * s, y: p.maxY, width: size.width, height: size.height)
-                    } else if touches(df.maxY, pf.minY), overlaps(df.minX, df.maxX, pf.minX, pf.maxX) {
-                        rect = CGRect(x: p.minX + (df.minX - pf.minX) * s, y: p.minY - size.height, width: size.width, height: size.height)
-                    }
-                    if let rect {
-                        placed[i] = rect
-                        progress = true
-                        break
-                    }
-                }
+        let d = arrangement[i], df = d.frame, size = d.pixelSize
+        var options: [CGRect] = []
+        for j in arrangement.indices {
+            guard let p = placed[j] else { continue }
+            let parent = arrangement[j], pf = parent.frame
+            let s = lowerScale ? min(d.scale, parent.scale) : d.scale
+            var rect: CGRect?
+            if touches(df.minX, pf.maxX), overlaps(df.minY, df.maxY, pf.minY, pf.maxY) {
+                rect = CGRect(x: p.maxX, y: p.minY + (df.minY - pf.minY) * s, width: size.width, height: size.height)
+            } else if touches(df.maxX, pf.minX), overlaps(df.minY, df.maxY, pf.minY, pf.maxY) {
+                rect = CGRect(x: p.minX - size.width, y: p.minY + (df.minY - pf.minY) * s, width: size.width, height: size.height)
+            } else if touches(df.minY, pf.maxY), overlaps(df.minX, df.maxX, pf.minX, pf.maxX) {
+                rect = CGRect(x: p.minX + (df.minX - pf.minX) * s, y: p.maxY, width: size.width, height: size.height)
+            } else if touches(df.maxY, pf.minY), overlaps(df.minX, df.maxX, pf.minX, pf.maxX) {
+                rect = CGRect(x: p.minX + (df.minX - pf.minX) * s, y: p.minY - size.height, width: size.width, height: size.height)
             }
+            if let rect, !options.contains(rect) { options.append(rect) }
         }
-        // Anything not touching another display: its point origin at its own scale.
-        for (i, d) in arrangement.enumerated() where placed[i] == nil {
-            placed[i] = CGRect(origin: CGPoint(x: d.origin.x * d.scale, y: d.origin.y * d.scale), size: d.pixelSize)
-        }
-        let rects = arrangement.indices.map { placed[$0]! }
-        let minX = rects.map(\.minX).min() ?? 0, minY = rects.map(\.minY).min() ?? 0
-        return rects.map { $0.offsetBy(dx: -minX, dy: -minY).integral }
+        return options
     }
 
     /// How well rectangles match the picture: inside them should be content,
