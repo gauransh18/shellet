@@ -1,0 +1,201 @@
+import SwiftUI
+
+/// Home screen controller: saved machines, computers found nearby, and everything
+/// that happens when you tap them. The look comes from the chosen skin, which only
+/// lays out a `HomeModel`.
+struct MachineListView: View {
+    let session: VNCSession
+    let store: MachineStore
+    let browser: BonjourBrowser
+
+    @Environment(\.skin) private var skin
+    @State private var editor: EditorRequest?
+    @State private var connectingID: Machine.ID?
+    @State private var showingAppearance = false
+    @State private var panelMachine: Machine?
+
+    var body: some View {
+        Group {
+            switch skin {
+            case .neon: Neon.Home(model: model).transition(.opacity)
+            case .paper: Paper.Home(model: model).transition(.opacity)
+            case .console: Console.Home(model: model).transition(.opacity)
+            case .modular: Modular.Home(model: model).transition(.opacity)
+            case .pop: Pop.Home(model: model).transition(.opacity)
+            }
+        }
+        .refreshable { await store.checkAll() }
+        .sensoryFeedback(.impact(weight: .medium), trigger: connectingID) { _, new in new != nil }
+        .sensoryFeedback(.selection, trigger: editor?.id) { _, new in new != nil }
+        .sheet(item: $editor) { request in
+            MachineEditor(request: request,
+                          hasSavedPassword: CredentialVault.hasPassword(for: request.machine.id)) { machine, password, remember, connectNow in
+                saveFromEditor(request: request, machine: machine, password: password,
+                               remember: remember, connectNow: connectNow)
+            }
+            // Signing in is a couple of fields: it can sit halfway, over the machines.
+            .presentationDetents(request.mode == .signIn ? [.medium, .large] : [.large])
+            .presentationDragIndicator(request.mode == .signIn ? .visible : .hidden)
+            .presentationCornerRadius(skin.sheetCornerRadius)
+        }
+        .sheet(item: $panelMachine) { machine in
+            MachinePanel(machine: machine,
+                         status: store.status(for: machine),
+                         onScreen: { openRemote(machine, mode: .touch) },
+                         onTrackpad: { openRemote(machine, mode: .pad) },
+                         onUsername: { name in
+                             var updated = machine
+                             updated.username = name
+                             store.save(updated, password: nil, rememberPassword: true)
+                         })
+                .presentationCornerRadius(skin.sheetCornerRadius)
+        }
+        .sheet(isPresented: $showingAppearance) {
+            AppearanceSettings()
+                .presentationCornerRadius(skin.sheetCornerRadius)
+        }
+        // The error banner is on screen; make sure VoiceOver hears it too.
+        .onChange(of: session.lastError) { _, message in
+            if let message { AccessibilityNotification.Announcement(message).post() }
+        }
+        .task {
+            browser.start()
+            store.startMonitoring()
+            applyLaunchArguments()
+        }
+        .onDisappear {
+            store.stopMonitoring()
+            connectingID = nil
+        }
+        // A refused connection can fail before the remote screen ever shows, so this
+        // view never disappears; clear the card's connecting state here too.
+        .onChange(of: session.phase) { _, phase in
+            switch phase {
+            case .idle, .disconnected: connectingID = nil
+            case .connecting, .connected: break
+            }
+        }
+    }
+
+    private var model: HomeModel {
+        HomeModel(machines: store.machines,
+                  status: { store.status(for: $0) },
+                  nearby: nearby,
+                  isBrowsing: browser.isBrowsing,
+                  browseFailure: browser.failure,
+                  lastError: session.lastError,
+                  connectingID: connectingID,
+                  open: { panelMachine = $0 },
+                  connect: { machine in
+                      session.initialInputMode = .touch
+                      Task { await connect(machine) }
+                  },
+                  edit: { editor = EditorRequest(mode: .edit, machine: $0) },
+                  remove: { store.delete($0) },
+                  add: add,
+                  addManually: addManually,
+                  dismissError: { session.dismissError() },
+                  openSettings: { showingAppearance = true })
+    }
+
+    /// Discovered computers that aren't saved yet.
+    private var nearby: [BonjourBrowser.Service] {
+        browser.services.filter { service in
+            !store.machines.contains { $0.bonjourName == service.name || ($0.host == service.host && $0.port == service.port) }
+        }
+    }
+
+    // MARK: Actions
+
+    /// From the panel: close it, then connect once it's gone (a sign-in sheet can't
+    /// present while another sheet is still leaving).
+    private func openRemote(_ machine: Machine, mode: InputMode) {
+        panelMachine = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            session.initialInputMode = mode
+            // Pick up a username typed in the panel.
+            await connect(store.machines.first { $0.id == machine.id } ?? machine)
+        }
+    }
+
+    private func addManually() {
+        editor = EditorRequest(mode: .add, machine: Machine(name: "", host: ""))
+    }
+
+    private func add(_ service: BonjourBrowser.Service) {
+        let machine = Machine(name: service.name,
+                              host: service.host ?? "",
+                              port: service.port ?? 5900,
+                              kind: service.kind,
+                              model: service.model,
+                              bonjourName: service.name)
+        editor = EditorRequest(mode: .add, machine: machine)
+    }
+
+    private func saveFromEditor(request: EditorRequest, machine: Machine, password: String,
+                                remember: Bool, connectNow: Bool) {
+        switch request.mode {
+        case .add, .edit:
+            store.save(machine, password: password, rememberPassword: remember)
+            if connectNow {
+                start(machine, password: password.isEmpty ? nil : password)
+            }
+        case .signIn:
+            store.save(machine, password: password, rememberPassword: remember)
+            start(machine, password: password)
+        }
+    }
+
+    private func connect(_ machine: Machine) async {
+        guard connectingID == nil else { return }
+        session.dismissError()
+        if CredentialVault.hasPassword(for: machine.id) {
+            guard let password = await CredentialVault.password(for: machine.id, machineName: machine.name) else {
+                return // Face ID cancelled
+            }
+            start(machine, password: password)
+        } else {
+            editor = EditorRequest(mode: .signIn, machine: machine)
+        }
+    }
+
+    private func start(_ machine: Machine, password: String?) {
+        var target = machine
+        // Prefer the address Bonjour just found, in case DHCP gave the machine a new one.
+        if let name = machine.bonjourName,
+           let live = browser.services.first(where: { $0.name == name && $0.isResolved }) {
+            target.host = live.host ?? target.host
+            target.port = live.port ?? target.port
+        }
+        connectingID = machine.id
+        session.connect(ConnectionConfig(host: target.host,
+                                         port: target.port,
+                                         username: target.username,
+                                         password: password ?? "",
+                                         displayName: machine.name,
+                                         machineID: machine.id))
+        // Macs with more than one display: learn exactly where each one is.
+        if machine.kind == .mac, let password {
+            session.fetchDisplayArrangement(host: target.host, username: target.username,
+                                            password: password, machineID: machine.id)
+        }
+    }
+
+    /// Spike testing only: `-rlHost 127.0.0.1 -rlPort 5901 -rlPassword … -rlAutoConnect YES`.
+    private func applyLaunchArguments() {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        guard let host = defaults.string(forKey: "rlHost"), defaults.bool(forKey: "rlAutoConnect") else { return }
+        if let path = defaults.string(forKey: "rlRenderPath").flatMap(FrameRenderer.Path.init(rawValue:)) {
+            session.renderPath = path
+        }
+        let port = defaults.integer(forKey: "rlPort")
+        session.connect(ConnectionConfig(host: host,
+                                         port: UInt16(clamping: port > 0 ? port : 5900),
+                                         username: defaults.string(forKey: "rlUsername") ?? "",
+                                         password: defaults.string(forKey: "rlPassword") ?? "",
+                                         displayName: host))
+        #endif
+    }
+}

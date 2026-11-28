@@ -1,0 +1,557 @@
+import SwiftUI
+
+/// What opens when you tap a computer: its screen, a trackpad, and, for Macs with
+/// Remote Login on, power, volume, battery, Bluetooth and an App Shelf. Styled from
+/// the current skin's palette, so one panel serves every look.
+struct MachinePanel: View {
+    let machine: Machine
+    let status: MachineStore.Status
+    let onScreen: () -> Void
+    let onTrackpad: () -> Void
+    /// Saves a username typed here back onto the machine.
+    let onUsername: (String) -> Void
+
+    @Environment(\.skin) private var skin
+    @Environment(\.dismiss) private var dismiss
+    @State private var controls: MacControls
+    @State private var toast: FeelToastMessage?
+    @State private var showingShelfEditor = false
+
+    init(machine: Machine, status: MachineStore.Status,
+         onScreen: @escaping () -> Void, onTrackpad: @escaping () -> Void,
+         onUsername: @escaping (String) -> Void) {
+        self.machine = machine
+        self.status = status
+        self.onScreen = onScreen
+        self.onTrackpad = onTrackpad
+        self.onUsername = onUsername
+        // One-time seed: the panel owns this connection for as long as it's open.
+        _controls = State(initialValue: MacControls(machine: machine))
+    }
+
+    var body: some View {
+        let p = skin.palette
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header(p)
+
+                    HStack(spacing: 12) {
+                        Button(action: onScreen) {
+                            Label("Screen", systemImage: "display")
+                                .labelStyle(StackedLabel())
+                        }
+                        .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
+                        Button(action: onTrackpad) {
+                            Label("Trackpad", systemImage: "rectangle.bottomhalf.inset.filled")
+                                .labelStyle(StackedLabel())
+                        }
+                        .buttonStyle(PaletteTileButtonStyle(palette: p))
+                    }
+
+                    if machine.kind == .mac {
+                        MacControlsSection(controls: controls, palette: p,
+                                           showingShelfEditor: $showingShelfEditor,
+                                           onUsername: onUsername)
+                    } else {
+                        note(p, symbol: "info.circle",
+                             text: "Power, volume, battery and app controls work with Macs. For \(machine.kind.label), use Screen or Trackpad.")
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+            .background { skin.backdrop(seed: machine.name) }
+            .refreshable { await controls.refresh() }
+            // The header already names the machine in the skin's type; no second title.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingShelfEditor) {
+                ShelfEditor(controls: controls)
+                    .preferredColorScheme(skin.colorScheme)
+                    .presentationCornerRadius(skin.sheetCornerRadius)
+            }
+        }
+        .feelToast($toast)
+        .onChange(of: controls.notice) { _, notice in
+            guard let notice else { return }
+            toast = FeelToastMessage(notice.text, kind: notice.isError ? .error : .success)
+            controls.clearNotice()
+        }
+        .task {
+            #if DEBUG
+            // Canned data needs no password: skip the Keychain and Face ID.
+            if UserDefaults.standard.bool(forKey: "rlMockMac") {
+                if machine.kind == .mac { await controls.connect(password: "") }
+                return
+            }
+            #endif
+            // Macs with a saved password connect straight away (Face ID first).
+            guard machine.kind == .mac, !machine.username.isEmpty,
+                  CredentialVault.hasPassword(for: machine.id),
+                  let password = await CredentialVault.password(for: machine.id, machineName: machine.name)
+            else { return }
+            await controls.connect(password: password)
+        }
+        .onDisappear { controls.disconnect() }
+        .preferredColorScheme(skin.colorScheme)
+        .tint(skin.tint)
+    }
+
+    // MARK: Pieces
+
+    private func header(_ p: SkinPalette) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: machine.symbolName)
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(p.onAccent)
+                .frame(width: 58, height: 58)
+                .paletteCard(p, fill: p.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(machine.name)
+                    .font(p.titleFont)
+                    .textCase(p.uppercaseLabels ? .uppercase : nil)
+                    .foregroundStyle(p.text)
+                    .lineLimit(2)
+                Text(subtitle)
+                    .font(p.monoFont)
+                    .foregroundStyle(p.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        switch status {
+        case .online(let ms): parts.append("Online · \(Int(ms.rounded())) ms")
+        case .offline: parts.append("Offline")
+        case .unknown: parts.append("Checking")
+        }
+        if let version = controls.system.macOSVersion { parts.append("macOS \(version)") }
+        if let uptime = controls.system.uptime { parts.append("up \(uptime)") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func note(_ p: SkinPalette, symbol: String, text: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.subheadline)
+            .foregroundStyle(p.secondary)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paletteCard(p)
+    }
+}
+
+/// Icon over title, for the big panel buttons.
+private struct StackedLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 6) {
+            configuration.icon.font(.system(size: 22, weight: .semibold))
+            configuration.title
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+// MARK: - Mac controls
+
+private struct MacControlsSection: View {
+    let controls: MacControls
+    let palette: SkinPalette
+    @Binding var showingShelfEditor: Bool
+    let onUsername: (String) -> Void
+
+    @State private var pendingPower: MacPowerAction?
+
+    var body: some View {
+        let p = palette
+        switch controls.phase {
+        case .idle:
+            ControlsSignIn(controls: controls, palette: p, onUsername: onUsername)
+        case .connecting:
+            HStack(spacing: 10) {
+                ProgressView().tint(p.text)
+                Text("Connecting over Remote Login…").font(.subheadline).foregroundStyle(p.secondary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paletteCard(p)
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 12) {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(p.text)
+                ControlsSignIn(controls: controls, palette: p, onUsername: onUsername, compact: true)
+            }
+            .padding(16)
+            .paletteCard(p)
+        case .ready:
+            VStack(alignment: .leading, spacing: 18) {
+                power(p)
+                if let volume = controls.volume { volumeCard(p, volume) }
+                if let battery = controls.battery { batteryCard(p, battery) }
+                bluetoothCard(p)
+                shelfCard(p)
+            }
+        }
+    }
+
+    // MARK: Power
+
+    private func power(_ p: SkinPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Power", palette: p)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(MacPowerAction.allCases) { action in
+                    Button {
+                        if action.needsConfirmation {
+                            pendingPower = action
+                        } else {
+                            Task { await controls.perform(action) }
+                        }
+                    } label: {
+                        Label(action.title, systemImage: action.symbol)
+                            .labelStyle(StackedLabel())
+                    }
+                    .buttonStyle(PaletteTileButtonStyle(palette: p, tint: action == .shutDown ? p.danger : nil))
+                    // Anchored to the button that asked, so the prompt points at it.
+                    .confirmationDialog("\(action.title) \(controls.machine.name)?",
+                                        isPresented: Binding(get: { pendingPower == action },
+                                                             set: { if !$0 { pendingPower = nil } }),
+                                        titleVisibility: .visible) {
+                        Button(action.title, role: .destructive) {
+                            Task { await controls.perform(action) }
+                        }
+                    } message: {
+                        Text("Apps on the Mac will be asked to quit. Unsaved work can stop it.")
+                    }
+                    .accessibilityHint(action == .displayOff
+                                       ? "Turns the display off. The Mac locks if it asks for a password after the display sleeps."
+                                       : "")
+                }
+            }
+        }
+    }
+
+    // MARK: Volume
+
+    private func volumeCard(_ p: SkinPalette, _ volume: MacVolume) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Volume", palette: p)
+            HStack(spacing: 12) {
+                Button {
+                    Task { await controls.toggleMute() }
+                } label: {
+                    Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 28)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(p.text)
+                .accessibilityLabel(volume.muted ? "Unmute" : "Mute")
+
+                if let level = volume.level {
+                    Slider(value: Binding(get: { Double(level) },
+                                          set: { controls.setVolume(Int($0.rounded())) }),
+                           in: 0...100, step: 1)
+                        .tint(p.accent)
+                        .accessibilityLabel("Mac volume")
+                    Text("\(level)%")
+                        .font(p.monoFont)
+                        .foregroundStyle(p.secondary)
+                        .frame(width: 42, alignment: .trailing)
+                        .contentTransition(.numericText())
+                } else {
+                    Text("This Mac's sound output can't be set remotely.")
+                        .font(.footnote)
+                        .foregroundStyle(p.secondary)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paletteCard(p)
+            .sensoryFeedback(.selection, trigger: volume.muted)
+        }
+    }
+
+    // MARK: Battery
+
+    private func batteryCard(_ p: SkinPalette, _ battery: MacBattery) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Battery", palette: p)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(battery.percent)%")
+                        .font(p.titleFont)
+                        .foregroundStyle(p.text)
+                        .contentTransition(.numericText())
+                    if battery.isCharging {
+                        Label("Charging", systemImage: "bolt.fill").font(.footnote).foregroundStyle(p.secondary)
+                    } else if battery.isFull {
+                        Label("Charged", systemImage: "powerplug.fill").font(.footnote).foregroundStyle(p.secondary)
+                    }
+                }
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(p.stroke.opacity(0.35))
+                        Capsule().fill(battery.percent <= 20 ? p.danger : p.accent)
+                            .frame(width: proxy.size.width * CGFloat(battery.percent) / 100)
+                    }
+                }
+                .frame(height: 8)
+                .accessibilityHidden(true)
+                HStack(spacing: 18) {
+                    if let cycles = battery.cycleCount { fact(p, "Cycle count", "\(cycles)") }
+                    if let condition = battery.condition { fact(p, "Condition", condition) }
+                    if let capacity = battery.maximumCapacity { fact(p, "Max capacity", capacity) }
+                }
+            }
+            .padding(14)
+            .paletteCard(p)
+        }
+    }
+
+    private func fact(_ p: SkinPalette, _ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption2).textCase(.uppercase).foregroundStyle(p.secondary)
+            Text(value).font(p.monoFont.weight(.semibold)).foregroundStyle(p.text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Bluetooth
+
+    private func bluetoothCard(_ p: SkinPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Bluetooth", palette: p)
+            VStack(spacing: 0) {
+                if controls.bluetooth.isEmpty {
+                    Text("No Bluetooth devices paired with this Mac.")
+                        .font(.footnote).foregroundStyle(p.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                }
+                ForEach(Array(controls.bluetooth.enumerated()), id: \.element.id) { index, device in
+                    VStack(spacing: 0) {
+                        if index > 0 { Rectangle().fill(p.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 50) }
+                        HStack(spacing: 12) {
+                            Image(systemName: device.symbol)
+                                .frame(width: 24)
+                                .foregroundStyle(device.isConnected ? p.text : p.secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(device.name).font(.subheadline.weight(.medium)).foregroundStyle(p.text).lineLimit(1)
+                                Text(device.isConnected ? "Connected" : "Not connected")
+                                    .font(.caption).foregroundStyle(p.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            if let level = device.battery {
+                                Label("\(level)%", systemImage: batterySymbol(level))
+                                    .font(p.monoFont)
+                                    .foregroundStyle(level <= 20 ? p.danger : p.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .paletteCard(p)
+            Text("Shown from the Mac's Bluetooth settings. Connect and disconnect on the Mac.")
+                .font(.caption)
+                .foregroundStyle(p.secondary)
+        }
+    }
+
+    private func batterySymbol(_ level: Int) -> String {
+        switch level {
+        case ..<13: "battery.0percent"
+        case ..<38: "battery.25percent"
+        case ..<63: "battery.50percent"
+        case ..<88: "battery.75percent"
+        default: "battery.100percent"
+        }
+    }
+
+    // MARK: App Shelf
+
+    private func shelfCard(_ p: SkinPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel(text: "App Shelf", palette: p)
+                Spacer()
+                Button(controls.shelf.isEmpty ? "Add apps" : "Edit") { showingShelfEditor = true }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(p.text)
+            }
+            if controls.shelf.isEmpty {
+                Text("Pin the Mac apps you open most, then open them from here with one tap.")
+                    .font(.footnote)
+                    .foregroundStyle(p.secondary)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .paletteCard(p)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], spacing: 10) {
+                    ForEach(controls.shelfApps) { app in
+                        Button {
+                            Task { await controls.launch(app) }
+                        } label: {
+                            VStack(spacing: 6) {
+                                AppMonogram(name: app.name, palette: p)
+                                Text(app.name).font(.caption).lineLimit(1)
+                            }
+                            .padding(.vertical, 8)
+                        }
+                        .buttonStyle(PaletteTileButtonStyle(palette: p))
+                        .accessibilityLabel("Open \(app.name) on the Mac")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Username and password for Remote Login, when there's no saved password.
+private struct ControlsSignIn: View {
+    let controls: MacControls
+    let palette: SkinPalette
+    let onUsername: (String) -> Void
+    var compact = false
+
+    @State private var username = ""
+    @State private var password = ""
+    @State private var remember = true
+
+    var body: some View {
+        let p = palette
+        VStack(alignment: .leading, spacing: 12) {
+            if !compact {
+                SectionLabel(text: "Mac controls", palette: p)
+                Text("Power, volume, battery, Bluetooth and an App Shelf, over Remote Login. On the Mac: System Settings › General › Sharing › Remote Login.")
+                    .font(.footnote)
+                    .foregroundStyle(p.secondary)
+            }
+            if controls.machine.username.isEmpty {
+                TextField("Mac account name", text: $username)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(10)
+                    .paletteCard(p, fill: p.background)
+            }
+            SecureField("Mac password", text: $password)
+                .textContentType(.password)
+                .padding(10)
+                .paletteCard(p, fill: p.background)
+                .onSubmit(turnOn)
+            Toggle("Remember password", isOn: $remember)
+                .font(.subheadline)
+                .foregroundStyle(p.text)
+                .tint(p.accent)
+            Button(action: turnOn) {
+                Text("Turn on controls").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
+            .disabled(password.isEmpty || (controls.machine.username.isEmpty && username.isEmpty))
+        }
+        .padding(compact ? 0 : 16)
+        .background { if !compact { Color.clear.paletteCard(p) } }
+    }
+
+    private func turnOn() {
+        guard !password.isEmpty else { return }
+        if controls.machine.username.isEmpty {
+            onUsername(username.trimmingCharacters(in: .whitespaces))
+        }
+        if remember { CredentialVault.save(password, for: controls.machine.id) }
+        let typed = password
+        Task { await controls.connect(password: typed, username: username) }
+    }
+}
+
+private struct SectionLabel: View {
+    let text: String
+    let palette: SkinPalette
+
+    var body: some View {
+        Text(text)
+            .font(palette.labelFont)
+            .textCase(palette.uppercaseLabels ? .uppercase : nil)
+            .foregroundStyle(palette.text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// First letter of an app, as a stand-in for its icon (icons would mean copying
+/// files off the Mac).
+private struct AppMonogram: View {
+    let name: String
+    let palette: SkinPalette
+
+    var body: some View {
+        Text(String(name.prefix(1)).uppercased())
+            .font(.system(size: 20, weight: .bold, design: .rounded))
+            .foregroundStyle(palette.onAccent)
+            .frame(width: 40, height: 40)
+            .background(palette.accent, in: RoundedRectangle(cornerRadius: min(palette.radius, 10), style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Pick which Mac apps sit on the App Shelf.
+private struct ShelfEditor: View {
+    let controls: MacControls
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    var body: some View {
+        NavigationStack {
+            List(filtered) { app in
+                Button {
+                    controls.togglePinned(app)
+                } label: {
+                    HStack {
+                        Text(app.name)
+                        Spacer()
+                        Image(systemName: controls.isPinned(app) ? "pin.fill" : "pin")
+                            .foregroundStyle(controls.isPinned(app) ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(controls.isPinned(app) ? .isSelected : [])
+            }
+            .overlay {
+                if controls.apps.isEmpty {
+                    ContentUnavailableView("No apps found", systemImage: "app.dashed",
+                                           description: Text("Pull to refresh the panel and try again."))
+                }
+            }
+            .searchable(text: $search, prompt: "Search Mac apps")
+            .navigationTitle("App Shelf")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sensoryFeedback(.selection, trigger: controls.shelf)
+        }
+    }
+
+    private var filtered: [MacApp] {
+        let trimmed = search.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? controls.apps : controls.apps.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+    }
+}

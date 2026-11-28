@@ -1,0 +1,422 @@
+import Foundation
+import Observation
+import QuartzCore
+import RoyalVNCKit
+import UIKit
+
+/// What the user typed on the connect screen. The password is never persisted.
+struct ConnectionConfig: Equatable {
+    var host: String
+    var port: UInt16
+    var username: String
+    var password: String
+    /// Shown while connecting, e.g. "Studio Mac mini".
+    var displayName: String = ""
+    var machineID: UUID?
+}
+
+/// Owns one VNC connection: lifecycle, credentials, rendering hand-off, input and stats.
+@MainActor
+@Observable
+final class VNCSession {
+    enum Phase: Equatable {
+        case idle
+        case connecting
+        case connected
+        case disconnected(String?)
+    }
+
+    private(set) var phase: Phase = .idle
+    /// Name and saved-machine ID of the current or last connection.
+    private(set) var machineName = ""
+    private(set) var machineID: UUID?
+    private(set) var framebufferSize: CGSize = .zero
+    private(set) var cursorImage: CGImage?
+    private(set) var cursorHotspot: CGPoint = .zero
+    /// Last pointer position sent to the server, in framebuffer pixels.
+    private(set) var pointer: CGPoint = .zero
+    /// Each of the Mac's displays inside the framebuffer, in framebuffer pixels.
+    private(set) var displays: [DisplayLayout.Display] = []
+    /// The display shown on its own; nil shows them all.
+    var selectedDisplay: Int? {
+        didSet {
+            if let index = selectedDisplay, !displays.indices.contains(index) { selectedDisplay = nil }
+        }
+    }
+
+    /// The selected display's rectangle, if one is selected.
+    var focusRect: CGRect? { focusedDisplay?.frame }
+
+    /// How stretched the selected display is drawn (1 = not), so it can be shown
+    /// in its real shape and input mapped back.
+    var focusStretch: CGFloat { focusedDisplay?.verticalStretch ?? 1 }
+
+    private var focusedDisplay: DisplayLayout.Display? {
+        selectedDisplay.flatMap { displays.indices.contains($0) ? displays[$0] : nil }
+    }
+
+    let stats = SessionStats()
+
+    var renderPath: FrameRenderer.Path = .direct {
+        didSet { renderer.path = renderPath }
+    }
+
+    @ObservationIgnored let renderer = FrameRenderer()
+    /// How the remote screen opens next time (Pad when started from "Trackpad").
+    @ObservationIgnored var initialInputMode: InputMode = .touch
+    @ObservationIgnored private var connection: VNCConnection?
+    @ObservationIgnored private var bridge: DelegateBridge?
+    @ObservationIgnored private var connectStartedAt: CFTimeInterval = 0
+    @ObservationIgnored private var sawFirstFrame = false
+    @ObservationIgnored private var pendingInputAt: CFTimeInterval?
+    @ObservationIgnored private var pressedButtons = Set<Int>()
+    @ObservationIgnored fileprivate weak var framebuffer: VNCFramebuffer?
+    @ObservationIgnored private var displayScan: Task<Void, Never>?
+    /// The Mac's saved display arrangements, read over Remote Login, if available.
+    @ObservationIgnored private var arrangements: [[DisplayLayout.Arranged]] = []
+    @ObservationIgnored private var arrangementFetch: Task<Void, Never>?
+
+    init() {
+        stats.renderer = renderer
+        renderer.onFramePresented = { [weak self] renderMs in
+            self?.framePresented(renderMs: renderMs)
+        }
+    }
+
+    // MARK: Lifecycle
+
+    func connect(_ config: ConnectionConfig) {
+        guard connection == nil else { return }
+
+        let settings = VNCConnection.Settings(
+            isDebugLoggingEnabled: false,
+            hostname: config.host,
+            port: config.port,
+            isShared: true,
+            isScalingEnabled: true,
+            useDisplayLink: false,
+            // .none makes RoyalVNCKit drop every key and pointer event.
+            inputMode: .forwardKeyboardShortcutsEvenIfInUseLocally,
+            isClipboardRedirectionEnabled: false,
+            colorDepth: .depth24Bit,
+            frameEncodings: .default
+        )
+
+        let bridge = DelegateBridge(session: self,
+                                    username: config.username,
+                                    password: config.password,
+                                    renderer: renderer)
+        let connection = VNCConnection(settings: settings)
+        connection.delegate = bridge
+
+        self.bridge = bridge
+        self.connection = connection
+        machineName = config.displayName.isEmpty ? config.host : config.displayName
+        machineID = config.machineID
+        stats.reset()
+        sawFirstFrame = false
+        framebufferSize = .zero
+        cursorImage = nil
+        displays = []
+        selectedDisplay = nil
+        arrangements = []
+        arrangementFetch?.cancel()
+        arrangementFetch = nil
+        connectStartedAt = CACurrentMediaTime()
+        phase = .connecting
+        stats.start()
+        renderer.start()
+
+        connection.connect()
+    }
+
+    /// Reads the Mac's display arrangement over Remote Login (same account as the
+    /// screen), so each display can be shown on its own exactly. Quietly does nothing
+    /// if Remote Login is off; the picture-based guess is used then.
+    func fetchDisplayArrangement(host: String, username: String, password: String, machineID: UUID) {
+        guard !username.isEmpty, !password.isEmpty else { return }
+        arrangementFetch?.cancel()
+        arrangementFetch = Task { [weak self] in
+            guard let link = try? await SSHMacLink.connect(host: host, username: username,
+                                                          password: password, machineID: machineID) else { return }
+            let json = try? await link.run(DisplayLayout.arrangementCommand)
+            await link.close()
+            guard !Task.isCancelled, let self, let json else { return }
+            let parsed = DisplayLayout.parseArrangements(json)
+            guard !parsed.isEmpty else { return }
+            self.arrangements = parsed
+            if self.framebuffer != nil { self.scanDisplays() }
+        }
+    }
+
+    func disconnect() {
+        connection?.disconnect()
+    }
+
+    /// Clears a connection error once the user has seen it.
+    func dismissError() {
+        if case .disconnected = phase { phase = .idle }
+    }
+
+    /// The error from the last connection attempt, if it failed.
+    var lastError: String? {
+        if case .disconnected(let message) = phase { return message }
+        return nil
+    }
+
+    // MARK: Callbacks from DelegateBridge (already hopped to main)
+
+    fileprivate func stateChanged(_ state: VNCConnection.ConnectionState) {
+        switch state.status {
+        case .connecting:
+            phase = .connecting
+        case .connected:
+            phase = .connected
+            stats.connectMs = (CACurrentMediaTime() - connectStartedAt) * 1000
+        case .disconnecting:
+            break
+        case .disconnected:
+            let message = state.error.flatMap(userMessage(for:))
+            connection?.delegate = nil
+            connection = nil
+            bridge = nil
+            displayScan?.cancel()
+            arrangementFetch?.cancel()
+            framebuffer = nil
+            renderer.reset()
+            stats.stop()
+            phase = .disconnected(message)
+        @unknown default:
+            break
+        }
+    }
+
+    /// Plain-language error for the connect screen; nil for a normal disconnect.
+    private func userMessage(for error: Error) -> String? {
+        guard let vncError = error as? VNCError else { return error.localizedDescription }
+        switch vncError {
+        case .authentication:
+            return "\(machineName) didn't accept that account name or password."
+        case .connection(let reason):
+            if case .cancelled = reason { return nil }
+            return "Couldn't reach \(machineName). Check that it's on, on this network, and that Screen Sharing or its VNC server is turned on."
+        case .protocol:
+            return "\(machineName) answered in a way Racklight doesn't understand. (\(vncError.localizedDescription))"
+        @unknown default:
+            return vncError.localizedDescription
+        }
+    }
+
+    fileprivate func authRequested(_ type: VNCAuthenticationType) {
+        stats.authAskedMs = (CACurrentMediaTime() - connectStartedAt) * 1000
+        switch type {
+        case .vnc: stats.authType = "VNC password"
+        case .appleRemoteDesktop: stats.authType = "Apple Remote Desktop"
+        case .ultraVNCMSLogonII: stats.authType = "UltraVNC MS-Logon II"
+        @unknown default: stats.authType = "other (\(type.rawValue))"
+        }
+    }
+
+    fileprivate func framebufferSizeChanged(_ size: CGSize, framebuffer: VNCFramebuffer) {
+        framebufferSize = size
+        pointer = CGPoint(x: size.width / 2, y: size.height / 2)
+        self.framebuffer = framebuffer
+        // A new size can mean a display was added or removed; look again once the
+        // new picture has arrived.
+        scanDisplays(after: .milliseconds(1500))
+    }
+
+    /// Works out where each display is. The server's own list when it sends one,
+    /// otherwise from the black filler around the displays (`DisplayLayout`).
+    func scanDisplays(after delay: Duration = .zero) {
+        displayScan?.cancel()
+        displayScan = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let framebuffer = self?.framebuffer,
+                  let arrangements = self?.arrangements else { return }
+            let found = await Task.detached(priority: .utility) {
+                DisplayLayout.displays(in: framebuffer, arrangements: arrangements)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            let changed = found != self.displays
+            self.displays = found
+            if changed, let index = self.selectedDisplay, !found.indices.contains(index) {
+                self.selectedDisplay = nil
+            }
+            #if DEBUG
+            print("[racklight] displays: \(found.map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))×\(Int($0.frame.height)) real \($0.label)" })")
+            #endif
+        }
+    }
+
+    fileprivate func cursorChanged(_ cursor: VNCCursor) {
+        stats.serverCursor = !cursor.isEmpty
+        cursorImage = cursor.isEmpty ? nil : cursor.cgImage
+        cursorHotspot = cursor.cgHotspot
+    }
+
+    private func framePresented(renderMs: Double) {
+        let now = CACurrentMediaTime()
+        if !sawFirstFrame {
+            sawFirstFrame = true
+            stats.firstFrameMs = (now - connectStartedAt) * 1000
+            // The whole picture has usually arrived a moment after the first frame.
+            scanDisplays(after: .seconds(1))
+        }
+        if let sentAt = pendingInputAt {
+            stats.recordInputLatency((now - sentAt) * 1000)
+            pendingInputAt = nil
+        }
+        stats.recordFrame(renderMs: renderMs)
+    }
+
+    // MARK: Input (points are framebuffer pixels)
+
+    func mouseMove(to point: CGPoint) {
+        guard let connection else { return }
+        let (x, y) = clamp(point)
+        pointer = CGPoint(x: Int(x), y: Int(y))
+        markInput()
+        connection.mouseMove(x: x, y: y)
+    }
+
+    func mouseDown(_ button: VNCMouseButton, at point: CGPoint) {
+        guard let connection else { return }
+        let (x, y) = clamp(point)
+        pointer = CGPoint(x: Int(x), y: Int(y))
+        pressedButtons.insert(button.rawValue)
+        markInput()
+        connection.mouseButtonDown(button, x: x, y: y)
+    }
+
+    func mouseUp(_ button: VNCMouseButton, at point: CGPoint) {
+        guard let connection else { return }
+        let (x, y) = clamp(point)
+        pointer = CGPoint(x: Int(x), y: Int(y))
+        pressedButtons.remove(button.rawValue)
+        markInput()
+        connection.mouseButtonUp(button, x: x, y: y)
+    }
+
+    func click(_ button: VNCMouseButton, at point: CGPoint) {
+        mouseDown(button, at: point)
+        mouseUp(button, at: point)
+    }
+
+    func scroll(_ wheel: VNCMouseWheel, steps: UInt32, at point: CGPoint) {
+        guard let connection, steps > 0 else { return }
+        let (x, y) = clamp(point)
+        markInput()
+        connection.mouseWheel(wheel, x: x, y: y, steps: steps)
+    }
+
+    /// Presses keys in order, then releases them in reverse order.
+    func press(_ keys: [VNCKeyCode]) {
+        guard let connection, !keys.isEmpty else { return }
+        markInput()
+        keys.forEach { connection.keyDown($0) }
+        keys.reversed().forEach { connection.keyUp($0) }
+    }
+
+    func keyDown(_ key: VNCKeyCode) {
+        markInput()
+        connection?.keyDown(key)
+    }
+
+    func keyUp(_ key: VNCKeyCode) {
+        connection?.keyUp(key)
+    }
+
+    func type(_ text: String) {
+        for character in text {
+            if character == "\n" || character == "\r" {
+                press([.return])
+            } else {
+                press(VNCKeyCode.keyCodesFrom(characters: String(character)))
+            }
+        }
+    }
+
+    private func markInput() {
+        pendingInputAt = CACurrentMediaTime()
+    }
+
+    /// Keeps the pointer on the framebuffer, or on the selected display.
+    private func clamp(_ point: CGPoint) -> (UInt16, UInt16) {
+        let bounds = focusRect ?? CGRect(origin: .zero, size: framebufferSize)
+        let x = min(max(point.x.rounded(), bounds.minX), max(bounds.maxX - 1, bounds.minX))
+        let y = min(max(point.y.rounded(), bounds.minY), max(bounds.maxY - 1, bounds.minY))
+        return (UInt16(max(x, 0)), UInt16(max(y, 0)))
+    }
+}
+
+// MARK: - Delegate bridge
+
+/// RoyalVNCKit calls its delegate on its own queues. This object answers credential
+/// requests directly (so `completion` is always called) and forwards everything else
+/// to the main actor.
+private final class DelegateBridge: NSObject, VNCConnectionDelegate {
+    weak var session: VNCSession?
+    private let username: String
+    private let password: String
+    private let renderer: FrameRenderer
+
+    init(session: VNCSession, username: String, password: String, renderer: FrameRenderer) {
+        self.session = session
+        self.username = username
+        self.password = password
+        self.renderer = renderer
+    }
+
+    func connection(_ connection: VNCConnection,
+                    stateDidChange connectionState: VNCConnection.ConnectionState) {
+        onMain { $0.stateChanged(connectionState) }
+    }
+
+    func connection(_ connection: VNCConnection,
+                    credentialFor authenticationType: VNCAuthenticationType,
+                    completion: @escaping (VNCCredential?) -> Void) {
+        onMain { $0.authRequested(authenticationType) }
+
+        if authenticationType.requiresUsername {
+            completion(VNCUsernamePasswordCredential(username: username, password: password))
+        } else if authenticationType.requiresPassword {
+            completion(VNCPasswordCredential(password: password))
+        } else {
+            completion(nil)
+        }
+    }
+
+    func connection(_ connection: VNCConnection,
+                    didCreateFramebuffer framebuffer: VNCFramebuffer) {
+        let size = framebuffer.cgSize
+        onMain { $0.framebufferSizeChanged(size, framebuffer: framebuffer) }
+    }
+
+    func connection(_ connection: VNCConnection,
+                    didResizeFramebuffer framebuffer: VNCFramebuffer) {
+        let size = framebuffer.cgSize
+        onMain { $0.framebufferSizeChanged(size, framebuffer: framebuffer) }
+    }
+
+    func connection(_ connection: VNCConnection,
+                    didUpdateFramebuffer framebuffer: VNCFramebuffer,
+                    x: UInt16, y: UInt16,
+                    width: UInt16, height: UInt16) {
+        renderer.framebufferUpdated(framebuffer)
+    }
+
+    func connection(_ connection: VNCConnection,
+                    didUpdateCursor cursor: VNCCursor) {
+        onMain { $0.cursorChanged(cursor) }
+    }
+
+    private func onMain(_ body: @escaping @MainActor (VNCSession) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let session = self?.session else { return }
+                body(session)
+            }
+        }
+    }
+}

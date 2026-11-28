@@ -1,0 +1,63 @@
+name: Racklight
+options:
+  bundleIdPrefix: app.racklight
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  RoyalVNCKit:
+    url: https://github.com/royalapplications/royalvnc.git
+    # Pinned by revision: the package uses unsafeFlags and a branch dependency
+    # (CryptoSwift fork), which SwiftPM rejects for version-based requirements.
+    revision: 090b96eddeee183e9fec293c5cd881d302a4349d
+  Citadel:
+    # SSH client (MIT) on Apple's SwiftNIO SSH. Runs Mac controls: power, volume,
+    # battery, Bluetooth and launching apps, over Remote Login.
+    url: https://github.com/orlandos-nl/Citadel.git
+    # 0.12.0, not 0.12.1: 0.12.1 swapped swift-nio-ssh for a third-party fork
+    # (Wellz26); 0.12.0 uses the Citadel maintainer's own fork (Joannis).
+    exactVersion: 0.12.0
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Racklight:
+    type: application
+    platform: iOS
+    sources:
+      - path: Racklight
+    info:
+      path: Racklight/Info.plist
+      properties:
+        # Bonjour types Racklight browses for. iOS blocks browsing for unlisted types.
+        NSBonjourServices:
+          - _rfb._tcp
+          - _device-info._tcp
+          - _ssh._tcp
+        NSFaceIDUsageDescription: "Racklight uses Face ID to unlock the passwords you saved for your computers."
+    dependencies:
+      - package: RoyalVNCKit
+        product: RoyalVNCKit
+        # RoyalVNCKit is a dynamic library product; without embedding, the app only
+        # runs from Xcode's build folder and crashes at launch anywhere else.
+        embed: true
+        codeSign: true
+      - package: Citadel
+        product: Citadel
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.racklight.spike
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Racklight
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Racklight connects to computers on your local network to show and control their screens."
