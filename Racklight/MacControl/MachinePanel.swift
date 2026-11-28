@@ -189,6 +189,7 @@ struct MacControlsSection: View {
     /// When the parts are spread around the Dashboard, only the first one does.
     var showsStatus = true
 
+    @Environment(\.pageSwipeLock) private var swipeLock
     @State private var pendingPower: MacPowerAction?
 
     var body: some View {
@@ -313,7 +314,8 @@ struct MacControlsSection: View {
                                                   if next / 10 != level / 10 { Haptics.choice() }
                                                   controls.setVolume(next)
                                               }),
-                               in: 0...100, step: 1)
+                               in: 0...100, step: 1) { swipeLock?.isHeld = $0 }
+                            .blocksPageSwipe()
                             .tint(p.accent)
                             .accessibilityLabel("Mac volume")
                         Text("\(level)%")
@@ -389,7 +391,8 @@ struct MacControlsSection: View {
                     // A tick at every 10%, like the brightness keys' steps.
                     if Int(new * 10) != Int(level * 10) { Haptics.choice() }
                     controls.setBrightness(new, for: display)
-                }), in: 0...1)
+                }), in: 0...1) { swipeLock?.isHeld = $0 }
+                .blocksPageSwipe()
                 .tint(p.accent)
                 .accessibilityLabel("\(display.name) brightness")
                 .accessibilityValue("\(Int((level * 100).rounded())) percent")
@@ -419,7 +422,8 @@ struct MacControlsSection: View {
                     // A tick at every 10%, like the Mac's own volume slider here.
                     if Int(new * 10) != Int(level * 10) { Haptics.choice() }
                     controls.setMonitorVolume(new, for: monitor)
-                }), in: 0...1)
+                }), in: 0...1) { swipeLock?.isHeld = $0 }
+                .blocksPageSwipe()
                 .tint(p.accent)
                 .accessibilityLabel("\(monitor.name) volume")
                 .accessibilityValue("\(percent) percent")

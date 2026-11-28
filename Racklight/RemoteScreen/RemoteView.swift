@@ -29,6 +29,46 @@ enum SessionPage: String, CaseIterable, Identifiable {
 }
 
 /// A live session: Dashboard | Trackpad | Screen.
+/// Keeps a sideways drag on a Dashboard slider from also swiping to the next page.
+/// Sliders record where they are on screen (`blocksPageSwipe()`), so a drag that
+/// starts on one is never a page swipe, whatever order the gestures start in.
+@Observable
+final class PageSwipeLock {
+    /// A slider is being dragged.
+    var isHeld = false
+    /// Each slider's frame in global coordinates. Not observed: it changes while
+    /// scrolling, and nothing draws from it.
+    @ObservationIgnored var sliderFrames: [UUID: CGRect] = [:]
+
+    func isOnSlider(_ point: CGPoint) -> Bool {
+        // A little extra height: a thumb lands a few points off the track.
+        sliderFrames.values.contains { $0.insetBy(dx: -6, dy: -14).contains(point) }
+    }
+}
+
+private struct BlocksPageSwipe: ViewModifier {
+    @Environment(\.pageSwipeLock) private var lock
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                lock?.sliderFrames[id] = frame
+            }
+            .onDisappear { lock?.sliderFrames[id] = nil }
+    }
+}
+
+extension View {
+    /// For sliders on the Dashboard: dragging them never swipes the page.
+    func blocksPageSwipe() -> some View { modifier(BlocksPageSwipe()) }
+}
+
+extension EnvironmentValues {
+    /// Set by `RemoteView` for the Dashboard; nil elsewhere (sheets, Config).
+    @Entry var pageSwipeLock: PageSwipeLock? = nil
+}
+
 struct RemoteView: View {
     let session: VNCSession
     let store: MachineStore
@@ -44,6 +84,9 @@ struct RemoteView: View {
     @State private var fullScreen = false
     /// Finger offset while swiping between pages.
     @State private var drag: CGFloat = 0
+    @State private var swipeLock = PageSwipeLock()
+    /// This drag began on a slider: it adjusts the slider, not the page.
+    @State private var swipeBlocked = false
 
     /// The saved machine this session is for (nil for a DEBUG launch-argument session).
     private var machine: Machine? {
@@ -59,7 +102,8 @@ struct RemoteView: View {
                 HStack(spacing: 0) {
                     SessionControlsPage(session: session, store: store, machine: machine,
                                         topInset: pageInset, isActive: page == .dashboard,
-                                        onSwipe: swipeGesture(width: width))
+                                        onSwipe: swipeGesture(width: width, fromDashboard: true))
+                        .environment(\.pageSwipeLock, swipeLock)
                         .frame(width: width)
                     trackpadPage
                         .frame(width: width)
@@ -240,15 +284,27 @@ struct RemoteView: View {
     }
 
     /// Follows the finger 1:1, then settles with the flick's speed deciding the page.
-    func swipeGesture(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
+    func swipeGesture(width: CGFloat, fromDashboard: Bool = false) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { value in
+                if swipeLock.isHeld || (fromDashboard && swipeLock.isOnSlider(value.startLocation)) {
+                    swipeBlocked = true
+                }
+                guard !swipeBlocked else {
+                    if drag != 0 { withAnimation(Feel.exit) { drag = 0 } }
+                    return
+                }
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 var t = Transaction()
                 t.disablesAnimations = true
                 withTransaction(t) { drag = value.translation.width }
             }
             .onEnded { value in
+                guard !swipeBlocked && !swipeLock.isHeld else {
+                    swipeBlocked = false
+                    if drag != 0 { withAnimation(Feel.exit) { drag = 0 } }
+                    return
+                }
                 let projected = value.predictedEndTranslation.width
                 var index = page.index
                 if projected < -width * 0.35 { index += 1 }
@@ -775,6 +831,7 @@ private struct SessionOptions: View {
     @AppStorage(Preferences.screenInput) private var screenInput: InputMode = .touch
     @AppStorage(Preferences.pointerSpeed) private var pointerSpeed = 1.0
     @AppStorage(Preferences.naturalScrolling) private var naturalScrolling = true
+    @Environment(\.pageSwipeLock) private var swipeLock
     @AppStorage(Preferences.reactiveGrid) private var reactiveGrid = true
     @AppStorage(Preferences.padShowsScreen) private var padShowsScreen = false
     @AppStorage(Preferences.zoomLens) private var zoomLens = true
@@ -816,7 +873,8 @@ private struct SessionOptions: View {
                         Slider(value: Binding(get: { pointerSpeed }, set: { new in
                             if (new * 10).rounded() != (pointerSpeed * 10).rounded() { Haptics.choice() }
                             pointerSpeed = new
-                        }), in: 0.4...2.5)
+                        }), in: 0.4...2.5) { swipeLock?.isHeld = $0 }
+                        .blocksPageSwipe()
                         .tint(p.accent)
                         .accessibilityLabel("Pointer speed")
                         Image(systemName: "hare").foregroundStyle(p.secondary)
