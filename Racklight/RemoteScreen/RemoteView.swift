@@ -79,6 +79,9 @@ struct RemoteView: View {
     @AppStorage(Preferences.screenInput) private var screenInput: InputMode = .touch
     @AppStorage(Preferences.padShowsScreen) private var padShowsScreen = false
     @State private var keyboardVisible = false
+    @State private var dictation = Dictation()
+    /// The dictation card is up (listening or not).
+    @State private var dictating = false
     @State private var showStats = false
     /// The screen fills the whole phone: no switcher, no keys.
     @State private var fullScreen = false
@@ -168,16 +171,36 @@ struct RemoteView: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .bottom) {
+            if dictating && page != .dashboard {
+                DictationPanel(dictation: dictation,
+                               onSend: { sendDictation(pressReturn: $0) },
+                               onClose: closeDictation)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? Feel.reduced : Feel.panel, value: dictating)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onChange(of: fullScreen) { _, _ in Haptics.open() }
+        .onChange(of: page) { _, now in
+            // The Dashboard has nothing to type into: stop listening, keep the words.
+            if now == .dashboard && dictating {
+                dictation.stop()
+                dictating = false
+            }
+        }
         .onAppear { Haptics.prepare() }
+        .onDisappear { dictation.clear() }
     }
 
     // MARK: Pages
 
     private var trackpadPage: some View {
-        TrackpadSurface(session: session, showsScreen: $padShowsScreen, keyboardVisible: $keyboardVisible)
+        TrackpadSurface(session: session, showsScreen: $padShowsScreen, keyboardVisible: $keyboardVisible,
+                        dictating: dictating, onDictate: toggleDictation)
             .padding(.top, pageInset)
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
@@ -242,6 +265,8 @@ struct RemoteView: View {
             }
             .accessibilityLabel(keyboardVisible ? "Hide keyboard" : "Show keyboard")
 
+            DictateButton(dictating: dictating, action: toggleDictation)
+
             Button {
                 fullScreen = true
                 keyboardVisible = false
@@ -269,6 +294,33 @@ struct RemoteView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background { skin.controlBarBackground }
+    }
+
+    // MARK: Dictation
+
+    private func toggleDictation() {
+        Haptics.choice()
+        if dictating {
+            closeDictation()
+        } else {
+            keyboardVisible = false
+            dictating = true
+            Task { await dictation.start() }
+        }
+    }
+
+    private func closeDictation() {
+        dictation.clear()
+        dictating = false
+    }
+
+    private func sendDictation(pressReturn: Bool) {
+        let text = Dictation.typeable(dictation.text)
+        guard !text.isEmpty else { return }
+        Haptics.key()
+        session.type(text)
+        if pressReturn { session.press([.return]) }
+        closeDictation()
     }
 
     // MARK: Paging
@@ -962,6 +1014,20 @@ struct DisplayMenu: View {
 
 /// What's left on screen in full screen: the display picker and a way back, small
 /// and faded so they stay out of the way of the Mac's menu bar.
+/// The mic key next to the keyboard key: opens the dictation card.
+struct DictateButton: View {
+    let dictating: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: dictating ? "mic.fill" : "mic")
+        }
+        .accessibilityLabel(dictating ? "Close dictation" : "Dictate")
+        .accessibilityHint("Say what to type on the Mac")
+    }
+}
+
 private struct FullScreenControls: View {
     let session: VNCSession
     let onExit: () -> Void

@@ -61,6 +61,8 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Racklight connects to computers on your local network to show and control their screens."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Racklight listens while you dictate, so you can say what to type on your computer."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Racklight turns what you say into text to type on your computer. When your iPhone supports it, this happens on the device."
         # The tool build below runs xcrun and writes into the app bundle.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
     postBuildScripts:

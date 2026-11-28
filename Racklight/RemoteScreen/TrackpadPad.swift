@@ -444,6 +444,8 @@ struct TrackpadSurface: View {
     let session: VNCSession
     @Binding var showsScreen: Bool
     @Binding var keyboardVisible: Bool
+    var dictating = false
+    var onDictate: () -> Void = {}
 
     @Environment(\.skin) private var skin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -534,6 +536,8 @@ struct TrackpadSurface: View {
                     Image(systemName: keyboardVisible ? "keyboard.chevron.compact.down" : "keyboard")
                 }
                 .accessibilityLabel(keyboardVisible ? "Hide keyboard" : "Show keyboard")
+
+                DictateButton(dictating: dictating, action: onDictate)
 
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
