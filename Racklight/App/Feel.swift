@@ -87,7 +87,7 @@ public struct FeelPress: ButtonStyle {
                 .scaleEffect(pressed && !reduce ? depth : 1)
                 .opacity(pressed && reduce ? 0.7 : 1)
                 .animation(pressed ? (reduce ? Feel.reduced : Feel.down) : (reduce ? Feel.reduced : Feel.release), value: pressed)
-                .sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: configuration.isPressed) { _, now in haptic && now }
+                .sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: configuration.isPressed) { _, now in haptic && now && Haptics.isEnabled }
         }
     }
 }
@@ -244,8 +244,9 @@ public struct FeelToastHost: ViewModifier {
                 }
             }
             .animation(reduce ? Feel.reduced : Feel.toast, value: message)
-            .sensoryFeedback(trigger: message) { _, new in
-                switch new?.kind { case .success?: .success; case .error?: .error; default: nil }
+            .sensoryFeedback(trigger: message) { _, new -> SensoryFeedback? in
+                guard Haptics.isEnabled else { return nil }
+                switch new?.kind { case .success?: return .success; case .error?: return .error; default: return nil }
             }
         }
     }

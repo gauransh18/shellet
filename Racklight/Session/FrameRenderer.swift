@@ -21,6 +21,22 @@ final class FrameRenderer: @unchecked Sendable {
 
     /// Main-thread only.
     weak var layer: CALayer?
+    /// Main-thread only. Extra layers that show the same frame (the screen preview
+    /// above the trackpad, the zoom lens). Held weakly.
+    private let mirrors = NSHashTable<CALayer>.weakObjects()
+    /// The last presented frame, so a mirror added later isn't blank.
+    private(set) var lastImage: CGImage?
+
+    /// Main thread.
+    func addMirror(_ mirror: CALayer) {
+        mirrors.add(mirror)
+        mirror.contents = lastImage
+    }
+
+    /// Main thread.
+    func removeMirror(_ mirror: CALayer) {
+        mirrors.remove(mirror)
+    }
     /// Main-thread only. Called after each presented frame with the build time in ms.
     var onFramePresented: ((Double) -> Void)?
 
@@ -77,6 +93,8 @@ final class FrameRenderer: @unchecked Sendable {
             _updateCount = 0
         }
         layer?.contents = nil
+        lastImage = nil
+        for mirror in mirrors.allObjects { mirror.contents = nil }
     }
 
     /// Called on RoyalVNCKit's queue.
@@ -131,6 +149,8 @@ final class FrameRenderer: @unchecked Sendable {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 self.layer?.contents = image
+                self.lastImage = image
+                for mirror in self.mirrors.allObjects { mirror.contents = image }
                 CATransaction.commit()
                 CATransaction.flush()
                 let end = CACurrentMediaTime()

@@ -279,7 +279,7 @@ extension Neon {
                     }
                     .buttonStyle(PressableStyle(size: .regular))
                     .hoverEffect(.lift)
-                    .accessibilityLabel("Appearance")
+                    .accessibilityLabel("Config")
                     Button(action: onAdd) {
                         Image(systemName: "plus")
                             .font(.system(size: 17, weight: .bold))

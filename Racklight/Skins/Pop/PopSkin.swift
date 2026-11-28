@@ -306,7 +306,7 @@ enum Pop {
                     Spacer(minLength: 8)
                     Button(action: onSettings) { Image(systemName: "paintpalette.fill") }
                         .buttonStyle(RoundButtonStyle(fill: Theme.paper))
-                        .accessibilityLabel("Appearance")
+                        .accessibilityLabel("Config")
                     Button(action: onAdd) { Image(systemName: "plus") }
                         .buttonStyle(RoundButtonStyle(fill: Theme.lemon))
                         .accessibilityLabel("Add computer")

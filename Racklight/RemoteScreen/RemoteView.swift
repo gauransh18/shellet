@@ -1,123 +1,183 @@
+import RoyalVNCKit
 import SwiftUI
 
-/// Full-screen remote desktop with a small control bar and the spike stats overlay.
+/// The three things you do with a connected computer, side by side. Swipe between
+/// them (from a screen edge, on the page switcher, or anywhere on the Dashboard), or
+/// tap the switcher. The page you leave on is where the next session opens.
+enum SessionPage: String, CaseIterable, Identifiable {
+    // Raw value "controls" kept so a saved choice still loads.
+    case dashboard = "controls", trackpad, screen
+
+    var id: String { rawValue }
+    var index: Int { Self.allCases.firstIndex(of: self)! }
+
+    var title: String {
+        switch self {
+        case .dashboard: "Dashboard"
+        case .trackpad: "Trackpad"
+        case .screen: "Screen"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dashboard: "gauge.with.dots.needle.67percent"
+        case .trackpad: "rectangle.and.hand.point.up.left"
+        case .screen: "display"
+        }
+    }
+}
+
+/// A live session: Dashboard | Trackpad | Screen.
 struct RemoteView: View {
     let session: VNCSession
+    let store: MachineStore
 
     @Environment(\.skin) private var skin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mode: InputMode
+    @AppStorage(Preferences.page) private var page: SessionPage = .trackpad
+    @AppStorage(Preferences.screenInput) private var screenInput: InputMode = .touch
+    @AppStorage(Preferences.padShowsScreen) private var padShowsScreen = false
     @State private var keyboardVisible = false
     @State private var showStats = false
-    /// The screen fills the whole phone: no bar, no pad.
+    /// The screen fills the whole phone: no switcher, no keys.
     @State private var fullScreen = false
+    /// Finger offset while swiping between pages.
+    @State private var drag: CGFloat = 0
 
-    init(session: VNCSession) {
-        self.session = session
-        // One-time seed: where the session asked to start (Screen or Trackpad).
-        _mode = State(initialValue: session.initialInputMode)
+    /// The saved machine this session is for (nil for a DEBUG launch-argument session).
+    private var machine: Machine? {
+        session.machineID.flatMap { id in store.machines.first { $0.id == id } }
     }
 
-    /// In full screen the pad is gone, so pad mode becomes trackpad-on-the-screen.
-    private var screenMode: InputMode {
-        fullScreen && mode == .pad ? .trackpad : mode
-    }
-
-    private var showsPad: Bool { mode == .pad && !fullScreen }
+    private var pageInset: CGFloat { 58 }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // One screen view in every mode, so switching never recreates it (a new
-            // one would stay blank until the Mac sends the next update).
-            GeometryReader { proxy in
-                VStack(spacing: 12) {
-                    RemoteScreenRepresentable(session: session,
-                                              framebufferSize: session.framebufferSize,
-                                              cursor: session.cursorImage,
-                                              hotspot: session.cursorHotspot,
-                                              pointer: session.pointer,
-                                              mode: screenMode,
-                                              keyboardVisible: keyboardVisible,
-                                              focusRect: session.focusRect,
-                                              focusStretch: session.focusStretch)
-                        .frame(height: showsPad ? proxy.size.height * 0.36 : proxy.size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: showsPad ? max(skin.palette.radius, 4) : 0,
-                                                    style: .continuous))
-                        .overlay {
-                            // In pad mode the screen is a framed window, visible even before
-                            // the first frame arrives.
-                            if showsPad {
-                                RoundedRectangle(cornerRadius: max(skin.palette.radius, 4), style: .continuous)
-                                    .strokeBorder(skin.palette.stroke, lineWidth: skin.palette.strokeWidth)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                    if showsPad {
-                        TrackpadSurface(session: session)
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    }
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .top) {
+                HStack(spacing: 0) {
+                    SessionControlsPage(session: session, store: store, machine: machine,
+                                        topInset: pageInset, isActive: page == .dashboard,
+                                        onSwipe: swipeGesture(width: width))
+                        .frame(width: width)
+                    trackpadPage
+                        .frame(width: width)
+                    screenPage
+                        .frame(width: width)
                 }
-                .padding(.top, showsPad ? 60 : 0)
-                .padding(.horizontal, showsPad ? 12 : 0)
-                .padding(.bottom, showsPad ? 8 : 0)
-            }
-            .ignoresSafeArea(edges: showsPad ? [] : .all)
-            .animation(reduceMotion ? Feel.reduced : Feel.panel, value: showsPad)
+                .frame(width: width, alignment: .leading)
+                .offset(x: -CGFloat(page.index) * width + banded(drag, width: width))
+                .clipped()
 
-            if fullScreen {
-                FullScreenControls(session: session) { fullScreen = false }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
-                    .transition(.opacity)
-            } else {
-                controlBar
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+                if !fullScreen {
+                    // Swipe from either edge to change page, without stealing touches
+                    // from the trackpad or the screen in between.
+                    HStack {
+                        edgeStrip(width: width)
+                        Spacer()
+                        edgeStrip(width: width)
+                    }
+                    .ignoresSafeArea(edges: .bottom)
 
-            if session.phase == .connecting {
-                skin.connectingCard(name: session.machineName) { session.disconnect() }
-                    .frame(maxHeight: .infinity)
-                    // Stays above the pad while the pad animates in.
-                    .zIndex(2)
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    PageSwitcher(page: Binding(get: { page }, set: { go(to: $0) }))
+                        .highPriorityGesture(swipeGesture(width: width))
+                        .padding(.top, 4)
+                        // Scrolling content fades out under the switcher instead of
+                        // showing through it.
+                        .background(alignment: .top) {
+                            LinearGradient(stops: [.init(color: skin.background, location: 0),
+                                                   .init(color: skin.background, location: 0.7),
+                                                   .init(color: skin.background.opacity(0), location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: pageInset + 16)
+                                .padding(.top, -60)
+                                .opacity(page == .dashboard ? 1 : 0)
+                                .allowsHitTesting(false)
+                        }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                } else {
+                    FullScreenControls(session: session) { fullScreen = false }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .transition(.opacity)
+                }
+
+                if session.phase == .connecting {
+                    skin.connectingCard(name: session.machineName) { session.disconnect() }
+                        .frame(maxHeight: .infinity)
+                        .zIndex(2)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
             }
         }
-        .background(skin.background)
+        .background(skin.background.ignoresSafeArea())
         .animation(reduceMotion ? Feel.reduced : Feel.panel, value: fullScreen)
         .overlay(alignment: .bottomLeading) {
-            if showStats && !fullScreen {
+            if showStats && !fullScreen && page == .screen {
                 StatsOverlay(stats: session.stats,
                              framebufferSize: session.framebufferSize,
                              renderPath: session.renderPath)
                     .padding(12)
+                    .padding(.bottom, 60)
                     .allowsHitTesting(false)
             }
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .onChange(of: fullScreen) { _, _ in Haptics.open() }
+        .onAppear { Haptics.prepare() }
     }
 
-    private var controlBar: some View {
-        HStack(spacing: 6) {
-            Button {
-                session.disconnect()
-            } label: {
-                Image(systemName: "power")
-            }
-            .buttonStyle(SkinKeyStyle(skin: skin, destructive: true))
-            .accessibilityLabel("Disconnect")
+    // MARK: Pages
 
-            Button {
-                mode = mode.next
-            } label: {
-                Label(mode.label, systemImage: mode.symbol)
-                    .labelStyle(.iconOnly)
+    private var trackpadPage: some View {
+        TrackpadSurface(session: session, showsScreen: $padShowsScreen, keyboardVisible: $keyboardVisible)
+            .padding(.top, pageInset)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+    }
+
+    private var screenPage: some View {
+        ZStack(alignment: .bottom) {
+            RemoteScreenRepresentable(session: session,
+                                      framebufferSize: session.framebufferSize,
+                                      cursor: session.cursorImage,
+                                      hotspot: session.cursorHotspot,
+                                      pointer: session.pointer,
+                                      mode: screenInput,
+                                      keyboardVisible: keyboardVisible,
+                                      focusRect: session.focusRect,
+                                      focusStretch: session.focusStretch,
+                                      typingFocus: session.typingFocus)
+                .ignoresSafeArea()
+
+            if !fullScreen {
+                screenKeys
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .accessibilityLabel("Input: \(mode.label)")
-            .accessibilityHint("Switches between touch, trackpad and pad")
+        }
+    }
+
+    private var screenKeys: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Picker("Control with", selection: Binding(get: { screenInput }, set: { new in
+                    guard new != screenInput else { return }
+                    Haptics.choice()
+                    screenInput = new
+                })) {
+                    Label("Touch the screen", systemImage: InputMode.touch.symbol).tag(InputMode.touch)
+                    Label("Trackpad on the screen", systemImage: InputMode.trackpad.symbol).tag(InputMode.trackpad)
+                }
+            } label: {
+                Image(systemName: screenInput.symbol)
+            }
+            .accessibilityLabel("Control with")
+            .accessibilityValue(screenInput.menuTitle)
 
             if session.displays.count > 1 {
                 DisplayMenu(session: session)
@@ -125,9 +185,13 @@ struct RemoteView: View {
 
             Spacer(minLength: 0)
 
-            Button("esc") { session.press([.escape]) }
+            Button("esc") {
+                Haptics.key()
+                session.press([.escape])
+            }
 
             Button {
+                Haptics.choice()
                 keyboardVisible.toggle()
             } label: {
                 Image(systemName: keyboardVisible ? "keyboard.chevron.compact.down" : "keyboard")
@@ -143,35 +207,577 @@ struct RemoteView: View {
             .accessibilityLabel("Full screen")
 
             Menu {
-                Button("Send Tab", systemImage: "arrow.right.to.line") { session.press([.tab]) }
+                Button("Send Tab", systemImage: "arrow.right.to.line") {
+                    Haptics.key()
+                    session.press([.tab])
+                }
                 Toggle("Show stats", isOn: $showStats)
                 Picker("Render path", selection: Binding(get: { session.renderPath },
                                                          set: { session.renderPath = $0 })) {
                     ForEach(FrameRenderer.Path.allCases) { Text($0.label).tag($0) }
                 }
             } label: {
-                Image(systemName: "slider.horizontal.3")
+                Image(systemName: "ellipsis")
             }
-            .accessibilityLabel("Session options")
+            .accessibilityLabel("More")
         }
         .buttonStyle(SkinKeyStyle(skin: skin))
         .padding(.horizontal, 8)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
+        .padding(.vertical, 6)
+        .background { skin.controlBarBackground }
+    }
+
+    // MARK: Paging
+
+    private func go(to target: SessionPage) {
+        guard target != page else { return }
+        Haptics.choice()
+        if target == .dashboard { keyboardVisible = false }
+        withAnimation(reduceMotion ? Feel.reduced : Feel.panel) {
+            page = target
+            drag = 0
+        }
+    }
+
+    /// Follows the finger 1:1, then settles with the flick's speed deciding the page.
+    func swipeGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { drag = value.translation.width }
+            }
+            .onEnded { value in
+                let projected = value.predictedEndTranslation.width
+                var index = page.index
+                if projected < -width * 0.35 { index += 1 }
+                if projected > width * 0.35 { index -= 1 }
+                index = min(max(index, 0), SessionPage.allCases.count - 1)
+                let target = SessionPage.allCases[index]
+                if target != page { Haptics.choice() }
+                if target == .dashboard { keyboardVisible = false }
+                withAnimation(reduceMotion ? Feel.reduced : .interpolatingSpring(duration: 0.32, bounce: 0)) {
+                    page = target
+                    drag = 0
+                }
+            }
+    }
+
+    /// Past the first or last page the drag resists, like iOS.
+    private func banded(_ x: CGFloat, width: CGFloat) -> CGFloat {
+        let atStart = page.index == 0 && x > 0
+        let atEnd = page.index == SessionPage.allCases.count - 1 && x < 0
+        guard atStart || atEnd else { return x }
+        return x / (1 + abs(x) / (width * 0.4)) * 0.6
+    }
+
+    private func edgeStrip(width: CGFloat) -> some View {
+        Color.clear
+            .frame(width: 22)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(swipeGesture(width: width))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Dashboard · Trackpad · Screen, with the current page highlighted. Tap or swipe.
+private struct PageSwitcher: View {
+    @Binding var page: SessionPage
+
+    @Environment(\.skin) private var skin
+    @Namespace private var highlight
+
+    /// Outer radius; the highlight inside is concentric (4 pt less), so the two
+    /// shapes always match: pills in rounded skins, squares in Console.
+    private var outerRadius: CGFloat { skin.palette.radius == 0 ? 0 : 23 }
+
+    var body: some View {
+        let p = skin.palette
+        let inner = RoundedRectangle(cornerRadius: max(outerRadius - 4, 0), style: .continuous)
+        let outer = RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+        HStack(spacing: 2) {
+            ForEach(SessionPage.allCases) { option in
+                Button {
+                    page = option
+                } label: {
+                    Label(option.title, systemImage: option.symbol)
+                        .labelStyle(.titleAndIcon)
+                        .font(p.labelFont)
+                        .textCase(p.uppercaseLabels ? .uppercase : nil)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(option == page ? p.onAccent : p.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background {
+                            if option == page {
+                                inner.fill(p.accent).matchedGeometryEffect(id: "page", in: highlight)
+                            }
+                        }
+                        .contentShape(inner)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(option == page ? .isSelected : [])
+            }
+        }
+        .padding(4)
         .background {
-            skin.controlBarBackground
+            outer.fill(p.surface.opacity(0.96))
+                .overlay(outer.strokeBorder(p.stroke, lineWidth: p.strokeWidth))
+                .background { if p.hardShadow { outer.fill(p.stroke).offset(x: 4, y: 4) } }
+        }
+        .padding(.horizontal, 12)
+        .animation(Feel.pop, value: page)
+    }
+}
+
+/// The Dashboard: how the Mac and the connection are doing, quick keys, the Remote
+/// Login controls (power, volume, battery, Bluetooth, App Shelf) and every option
+/// for the trackpad and screen, using the account you just signed in with.
+private struct SessionControlsPage<Swipe: Gesture>: View {
+    let session: VNCSession
+    let store: MachineStore
+    let machine: Machine?
+    let topInset: CGFloat
+    let isActive: Bool
+    let onSwipe: Swipe
+
+    @Environment(\.skin) private var skin
+    @State private var controls: MacControls?
+    @State private var showingShelfEditor = false
+    @State private var toast: FeelToastMessage?
+
+    private var isMac: Bool { machine?.kind == .mac }
+
+    var body: some View {
+        let p = skin.palette
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header(p)
+
+                Button {
+                    Haptics.warning()
+                    session.disconnect()
+                } label: {
+                    Label("Disconnect", systemImage: "power")
+                        .labelStyle(WideLabel())
+                }
+                .buttonStyle(PaletteTileButtonStyle(palette: p, tint: p.danger))
+
+                if isMac, let controls, controls.phase == .ready {
+                    MacStatsCard(stats: controls.stats, palette: p)
+                }
+
+                SessionStatsCard(session: session, palette: p)
+
+                QuickKeys(session: session, palette: p)
+
+                if let machine, isMac, let controls {
+                    if controls.phase == .ready {
+                        KeepAwakeRow(controls: controls, palette: p)
+                    }
+                    MacControlsSection(controls: controls, palette: p,
+                                       showingShelfEditor: $showingShelfEditor,
+                                       onUsername: { name in
+                                           var updated = machine
+                                           updated.username = name
+                                           store.save(updated, password: nil, rememberPassword: true)
+                                       })
+                } else if let machine, !isMac {
+                    Label("Power, volume, battery and app controls work with Macs. This is a \(machine.kind.label) machine.",
+                          systemImage: "info.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(p.secondary)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .paletteCard(p)
+                }
+
+                SessionOptions(session: session, palette: p)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, topInset)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .simultaneousGesture(onSwipe)
+        .refreshable {
+            await controls?.refresh()
+            await controls?.refreshStats()
+        }
+        .sheet(isPresented: $showingShelfEditor) {
+            if let controls {
+                ShelfEditor(controls: controls)
+                    .preferredColorScheme(skin.colorScheme)
+                    .presentationCornerRadius(skin.sheetCornerRadius)
+            }
+        }
+        .feelToast($toast)
+        .onChange(of: controls?.notice) { _, notice in
+            guard let notice else { return }
+            toast = FeelToastMessage(notice.text, kind: notice.isError ? .error : .success)
+            controls?.clearNotice()
+        }
+        .task {
+            // Connect Remote Login once, in the background, with the session's account.
+            guard controls == nil, let machine, machine.kind == .mac else { return }
+            let made = MacControls(machine: machine)
+            controls = made
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "rlMockMac") {
+                await made.connect(password: "")
+                return
+            }
+            #endif
+            if let creds = session.controlCredentials {
+                await made.connect(password: creds.password, username: creds.username)
+            }
+        }
+        // Live stats only while the Dashboard is on screen.
+        .task(id: isActive && controls?.phase == .ready) {
+            guard isActive, let controls, controls.phase == .ready else { return }
+            while !Task.isCancelled {
+                await controls.refreshStats()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .onDisappear { controls?.disconnect() }
+    }
+
+    private func header(_ p: SkinPalette) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: machine?.symbolName ?? "display")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(p.onAccent)
+                .frame(width: 52, height: 52)
+                .paletteCard(p, fill: p.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.machineName)
+                    .font(p.titleFont)
+                    .textCase(p.uppercaseLabels ? .uppercase : nil)
+                    .foregroundStyle(p.text)
+                    .lineLimit(2)
+                Text(subtitle)
+                    .font(p.monoFont)
+                    .foregroundStyle(p.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var subtitle: String {
+        var parts = [session.phase == .connected ? "Connected" : "Connecting"]
+        if let model = controls?.stats.model, let machine {
+            parts.append(Machine.friendlyModel(kind: machine.kind, model: model))
+        }
+        if let version = controls?.system.macOSVersion { parts.append("macOS \(version)") }
+        if let uptime = controls?.system.uptime { parts.append("up \(uptime)") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Dashboard cards
+
+private struct DashboardTitle: View {
+    let text: String
+    let palette: SkinPalette
+
+    var body: some View {
+        Text(text)
+            .font(palette.labelFont)
+            .textCase(palette.uppercaseLabels ? .uppercase : nil)
+            .foregroundStyle(palette.text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// CPU, memory, disk and load, as four small meters.
+private struct MacStatsCard: View {
+    let stats: MacStats
+    let palette: SkinPalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DashboardTitle(text: "This Mac", palette: palette)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                meter("CPU", value: stats.cpuPercent.map { "\(Int($0.rounded()))%" },
+                      fraction: stats.cpuPercent.map { $0 / 100 }, symbol: "cpu")
+                meter("Memory", value: pair(stats.memoryUsedGB, stats.memoryTotalGB, unit: "GB"),
+                      fraction: stats.memoryFraction, symbol: "memorychip")
+                meter("Disk", value: pair(stats.diskUsedGB, stats.diskTotalGB, unit: "GB"),
+                      fraction: stats.diskFraction, symbol: "internaldrive")
+                meter("Load", value: stats.load.map { String(format: "%.2f", $0) },
+                      fraction: nil, symbol: "chart.line.uptrend.xyaxis")
+            }
+        }
+    }
+
+    private func pair(_ used: Double?, _ total: Double?, unit: String) -> String? {
+        guard let used, let total else { return nil }
+        return "\(Int(used.rounded())) / \(Int(total.rounded())) \(unit)"
+    }
+
+    private func meter(_ title: String, value: String?, fraction: Double?, symbol: String) -> some View {
+        let p = palette
+        return VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(p.secondary)
+            Text(value ?? "–")
+                .font(p.monoFont.weight(.semibold))
+                .foregroundStyle(p.text)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(p.stroke.opacity(0.35))
+                    Capsule()
+                        .fill((fraction ?? 0) > 0.85 ? p.danger : p.accent)
+                        .frame(width: proxy.size.width * CGFloat(fraction ?? 0))
+                }
+            }
+            .frame(height: 6)
+            .opacity(fraction == nil ? 0 : 1)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .paletteCard(p)
+        .animation(Feel.swap, value: fraction)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// How the connection is doing: displays, frame rate, latency, how it signed in.
+private struct SessionStatsCard: View {
+    let session: VNCSession
+    let palette: SkinPalette
+
+    var body: some View {
+        let p = palette
+        let stats = session.stats
+        VStack(alignment: .leading, spacing: 10) {
+            DashboardTitle(text: "Connection", palette: p)
+            VStack(spacing: 0) {
+                row("Displays", session.displays.count > 1
+                    ? "\(session.displays.count) · \(session.selectedDisplay.map { "showing \($0 + 1)" } ?? "showing all")"
+                    : "1")
+                row("Picture", "\(Int(session.framebufferSize.width))×\(Int(session.framebufferSize.height))")
+                row("Frame rate", "\(stats.framesPerSecond) fps")
+                // Only meaningful right after you've done something; a stale reading
+                // (no input for a while) would read as seconds.
+                row("Response", stats.inputLatencyAvgMs.flatMap { $0 < 1500 ? "\(Int($0.rounded())) ms" : nil } ?? "–")
+                row("Connected in", stats.connectMs.map { "\(Int($0.rounded())) ms" } ?? "–")
+                row("Sign-in", stats.authType, last: true)
+            }
+            .paletteCard(p)
+        }
+    }
+
+    private func row(_ label: String, _ value: String, last: Bool = false) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(label).font(.subheadline).foregroundStyle(palette.secondary)
+                Spacer()
+                Text(value).font(palette.monoFont).foregroundStyle(palette.text)
+                    .contentTransition(.numericText())
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            if !last { Rectangle().fill(palette.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Mac shortcuts you'd otherwise need a keyboard for.
+private struct QuickKeys: View {
+    let session: VNCSession
+    let palette: SkinPalette
+
+    private struct Shortcut: Identifiable {
+        let title: String
+        let symbol: String
+        let keys: [VNCKeyCode]
+        var id: String { title }
+    }
+
+    private var shortcuts: [Shortcut] {
+        [
+            Shortcut(title: "Lock screen", symbol: "lock", keys: [.control, .command] + VNCKeyCode.keyCodesFrom(characters: "q")),
+            Shortcut(title: "Spotlight", symbol: "magnifyingglass", keys: [.command] + VNCKeyCode.keyCodesFrom(characters: " ")),
+            Shortcut(title: "Switch app", symbol: "square.stack", keys: [.command, .tab]),
+            Shortcut(title: "Screenshot", symbol: "camera.viewfinder", keys: [.shift, .command] + VNCKeyCode.keyCodesFrom(characters: "4")),
+            Shortcut(title: "Force Quit", symbol: "xmark.octagon", keys: [.option, .command, .escape]),
+            Shortcut(title: "Close window", symbol: "xmark.square", keys: [.command] + VNCKeyCode.keyCodesFrom(characters: "w")),
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DashboardTitle(text: "Quick keys", palette: palette)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                ForEach(shortcuts) { shortcut in
+                    Button {
+                        Haptics.key()
+                        session.press(shortcut.keys)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: shortcut.symbol).font(.system(size: 18, weight: .semibold))
+                            Text(shortcut.title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(PaletteTileButtonStyle(palette: palette))
+                }
+            }
         }
     }
 }
 
-/// Pick one display to show on its own, or all of them.
-private struct DisplayMenu: View {
+private struct KeepAwakeRow: View {
+    let controls: MacControls
+    let palette: SkinPalette
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { controls.keptAwake }, set: { on in
+            Haptics.choice()
+            Task { await controls.setKeepAwake(on) }
+        })) {
+            Label("Keep display awake for 1 hour", systemImage: "cup.and.saucer")
+                .font(.subheadline)
+                .foregroundStyle(palette.text)
+        }
+        .tint(palette.accent)
+        .padding(14)
+        .paletteCard(palette)
+    }
+}
+
+/// Every option for the trackpad and the screen, so they can be changed without
+/// leaving the session. The same settings as Config on the home screen.
+private struct SessionOptions: View {
     let session: VNCSession
+    let palette: SkinPalette
+
+    @AppStorage(Preferences.screenInput) private var screenInput: InputMode = .touch
+    @AppStorage(Preferences.pointerSpeed) private var pointerSpeed = 1.0
+    @AppStorage(Preferences.naturalScrolling) private var naturalScrolling = true
+    @AppStorage(Preferences.reactiveGrid) private var reactiveGrid = true
+    @AppStorage(Preferences.padShowsScreen) private var padShowsScreen = false
+    @AppStorage(Preferences.zoomLens) private var zoomLens = true
+    @AppStorage(Preferences.followTyping) private var followTyping = true
+
+    var body: some View {
+        let p = palette
+        VStack(alignment: .leading, spacing: 10) {
+            DashboardTitle(text: "Screen & trackpad", palette: p)
+            VStack(spacing: 0) {
+                if session.displays.count > 1 {
+                    pickerRow("Display", symbol: "display") {
+                        Picker("Display", selection: Binding(get: { session.selectedDisplay ?? -1 },
+                                                             set: { new in
+                                                                 Haptics.choice()
+                                                                 session.selectedDisplay = new < 0 ? nil : new
+                                                             })) {
+                            Text("All displays").tag(-1)
+                            ForEach(Array(session.displays.enumerated()), id: \.offset) { index, display in
+                                Text("Display \(index + 1) · \(display.label)").tag(index)
+                            }
+                        }
+                    }
+                }
+                pickerRow("On the Screen page", symbol: screenInput.symbol) {
+                    Picker("On the Screen page", selection: Binding(get: { screenInput }, set: { new in
+                        Haptics.choice()
+                        screenInput = new
+                    })) {
+                        Text("Touch the screen").tag(InputMode.touch)
+                        Text("Trackpad on the screen").tag(InputMode.trackpad)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Pointer speed", systemImage: "cursorarrow.motionlines")
+                        .font(.subheadline).foregroundStyle(p.text)
+                    HStack(spacing: 10) {
+                        Image(systemName: "tortoise").foregroundStyle(p.secondary)
+                        Slider(value: Binding(get: { pointerSpeed }, set: { new in
+                            if (new * 10).rounded() != (pointerSpeed * 10).rounded() { Haptics.choice() }
+                            pointerSpeed = new
+                        }), in: 0.4...2.5)
+                        .tint(p.accent)
+                        .accessibilityLabel("Pointer speed")
+                        Image(systemName: "hare").foregroundStyle(p.secondary)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                divider
+                toggle("Zoom to typing", symbol: "character.cursor.ibeam", isOn: $followTyping)
+                toggle("Zoom lens", symbol: "magnifyingglass.circle", isOn: $zoomLens)
+                toggle("Natural scrolling", symbol: "arrow.up.and.down", isOn: $naturalScrolling)
+                toggle("Show screen above trackpad", symbol: "rectangle.tophalf.inset.filled", isOn: $padShowsScreen)
+                toggle("Animated dot grid", symbol: "circle.grid.3x3", isOn: $reactiveGrid, last: true)
+            }
+            .paletteCard(p)
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(palette.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14)
+    }
+
+    private func pickerRow<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(palette.text)
+                Spacer()
+                content().tint(palette.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            divider
+        }
+    }
+
+    private func toggle(_ title: String, symbol: String, isOn: Binding<Bool>, last: Bool = false) -> some View {
+        VStack(spacing: 0) {
+            Toggle(isOn: Binding(get: { isOn.wrappedValue }, set: { new in
+                Haptics.choice()
+                isOn.wrappedValue = new
+            })) {
+                Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(palette.text)
+            }
+            .tint(palette.accent)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            if !last { divider }
+        }
+    }
+}
+
+/// Pick one display to show on its own, or all of them. Used on the Screen page,
+/// above the trackpad, and on the Dashboard.
+struct DisplayMenu: View {
+    let session: VNCSession
+    /// Spell out which display is showing, where an icon alone isn't obvious.
+    var showsTitle = false
 
     var body: some View {
         Menu {
             Picker("Display", selection: Binding(get: { session.selectedDisplay ?? -1 },
-                                                 set: { session.selectedDisplay = $0 < 0 ? nil : $0 })) {
+                                                 set: { new in
+                                                     Haptics.choice()
+                                                     session.selectedDisplay = new < 0 ? nil : new
+                                                 })) {
                 Label("All displays", systemImage: "rectangle.3.group").tag(-1)
                 ForEach(Array(session.displays.enumerated()), id: \.offset) { index, display in
                     Label("Display \(index + 1) · \(display.label)", systemImage: "display").tag(index)
@@ -179,7 +785,13 @@ private struct DisplayMenu: View {
             }
             Button("Find displays again", systemImage: "arrow.clockwise") { session.scanDisplays() }
         } label: {
-            Image(systemName: session.selectedDisplay == nil ? "rectangle.3.group" : "display")
+            let symbol = session.selectedDisplay == nil ? "rectangle.3.group" : "display"
+            if showsTitle {
+                Label(session.selectedDisplay.map { "Display \($0 + 1)" } ?? "All displays", systemImage: symbol)
+                    .labelStyle(.titleAndIcon)
+            } else {
+                Image(systemName: symbol)
+            }
         }
         .accessibilityLabel("Displays")
         .accessibilityValue(session.selectedDisplay.map { "Display \($0 + 1)" } ?? "All displays")
@@ -227,6 +839,7 @@ struct RemoteScreenRepresentable: UIViewRepresentable {
     let keyboardVisible: Bool
     let focusRect: CGRect?
     let focusStretch: CGFloat
+    let typingFocus: CGRect?
 
     func makeUIView(context: Context) -> RemoteScreenContainer {
         RemoteScreenContainer(session: session)
@@ -242,6 +855,7 @@ struct RemoteScreenRepresentable: UIViewRepresentable {
         view.framebufferView.layer.backgroundColor = backdrop.cgColor
         view.update(framebufferSize: framebufferSize, cursor: cursor, hotspot: hotspot, pointer: pointer)
         view.setKeyboardVisible(keyboardVisible)
+        view.typingFocus = typingFocus
     }
 }
 

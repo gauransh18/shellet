@@ -23,6 +23,9 @@ final class MacControls {
     private(set) var bluetooth: [BluetoothDevice] = []
     private(set) var apps: [MacApp] = []
     private(set) var system = MacSystem()
+    private(set) var stats = MacStats()
+    /// True while Racklight's own `caffeinate` is keeping the display awake.
+    private(set) var keptAwake = false
     /// Paths of the apps pinned to the App Shelf for this Mac.
     private(set) var shelf: [String] = []
     /// A short note after an action ("Restarting…"), or why it failed.
@@ -92,11 +95,31 @@ final class MacControls {
         async let appsText = try? link.run(MacCommands.apps)
         async let systemText = try? link.run(MacCommands.system)
 
+        async let awakeText = try? link.run(MacCommands.isKeptAwake)
         battery = await batteryText.flatMap(MacCommands.parseBattery)
+        keptAwake = await awakeText?.contains("yes") ?? false
         volume = await volumeText.map(MacCommands.parseVolume)
         bluetooth = await bluetoothText.map(MacCommands.parseBluetooth) ?? []
         apps = await appsText.map(MacCommands.parseApps) ?? []
         system = await systemText.map(MacCommands.parseSystem) ?? MacSystem()
+    }
+
+    /// CPU, memory, disk and load. Called every few seconds while the Dashboard is
+    /// on screen, never in the background.
+    func refreshStats() async {
+        guard let link else { return }
+        if let text = try? await link.run(MacCommands.stats) {
+            stats = MacCommands.parseStats(text)
+        }
+    }
+
+    func setKeepAwake(_ on: Bool) async {
+        guard let link else { return }
+        keptAwake = on
+        if (try? await link.run(on ? MacCommands.keepAwake : MacCommands.allowSleep)) == nil {
+            keptAwake = !on
+            notice = Notice(text: "Couldn't change that on the Mac.", isError: true)
+        }
     }
 
     // MARK: Actions
@@ -191,6 +214,10 @@ final class MockMacLink: MacLink {
                 .map { "/Applications/\($0).app" }.joined(separator: "\n")
         case MacCommands.system:
             return "26.1\n10:01  up 3 days,  4:12, 2 users, load averages: 1.2 1.1 1.0"
+        case MacCommands.stats:
+            return "Load Avg: 1.87, 2.20, 2.49\nCPU usage: 13.42% user, 9.74% sys, 76.84% idle\nPhysMem: 17G used (3934M wired), 7G unused.\n#df\n/dev/disk3s1s1   971350180  13437036  414006316    49%  486811 140063160    0%   /\n#mem\n25769803776\nMac16,8"
+        case MacCommands.isKeptAwake:
+            return "no"
         default:
             return ""
         }

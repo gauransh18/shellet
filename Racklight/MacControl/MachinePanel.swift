@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// What opens when you tap a computer: its screen, a trackpad, and, for Macs with
-/// Remote Login on, power, volume, battery, Bluetooth and an App Shelf. Styled from
-/// the current skin's palette, so one panel serves every look.
+/// "Controls only" from a computer's long-press menu: power, volume, battery,
+/// Bluetooth and the App Shelf over Remote Login, without opening the screen (handy
+/// when Screen Sharing is off). In a session, the same controls are a page you swipe
+/// to. Styled from the current skin's palette, so one panel serves every look.
 struct MachinePanel: View {
     let machine: Machine
     let status: MachineStore.Status
-    let onScreen: () -> Void
-    let onTrackpad: () -> Void
+    let connect: () -> Void
     /// Saves a username typed here back onto the machine.
     let onUsername: (String) -> Void
 
@@ -17,13 +17,11 @@ struct MachinePanel: View {
     @State private var toast: FeelToastMessage?
     @State private var showingShelfEditor = false
 
-    init(machine: Machine, status: MachineStore.Status,
-         onScreen: @escaping () -> Void, onTrackpad: @escaping () -> Void,
+    init(machine: Machine, status: MachineStore.Status, connect: @escaping () -> Void,
          onUsername: @escaping (String) -> Void) {
         self.machine = machine
         self.status = status
-        self.onScreen = onScreen
-        self.onTrackpad = onTrackpad
+        self.connect = connect
         self.onUsername = onUsername
         // One-time seed: the panel owns this connection for as long as it's open.
         _controls = State(initialValue: MacControls(machine: machine))
@@ -36,18 +34,7 @@ struct MachinePanel: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header(p)
 
-                    HStack(spacing: 12) {
-                        Button(action: onScreen) {
-                            Label("Screen", systemImage: "display")
-                                .labelStyle(StackedLabel())
-                        }
-                        .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
-                        Button(action: onTrackpad) {
-                            Label("Trackpad", systemImage: "rectangle.bottomhalf.inset.filled")
-                                .labelStyle(StackedLabel())
-                        }
-                        .buttonStyle(PaletteTileButtonStyle(palette: p))
-                    }
+                    primaryActions(p)
 
                     if machine.kind == .mac {
                         MacControlsSection(controls: controls, palette: p,
@@ -55,7 +42,7 @@ struct MachinePanel: View {
                                            onUsername: onUsername)
                     } else {
                         note(p, symbol: "info.circle",
-                             text: "Power, volume, battery and app controls work with Macs. For \(machine.kind.label), use Screen or Trackpad.")
+                             text: "Power, volume, battery and app controls work with Macs. For \(machine.kind.label), connect to use its screen or the trackpad.")
                     }
                 }
                 .padding(16)
@@ -107,6 +94,15 @@ struct MachinePanel: View {
 
     // MARK: Pieces
 
+    private func primaryActions(_ p: SkinPalette) -> some View {
+        Button(action: connect) {
+            Label("Connect", systemImage: "play.display")
+                .labelStyle(WideLabel())
+        }
+        .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
+        .accessibilityHint("Opens \(machine.name)'s trackpad, screen and controls")
+    }
+
     private func header(_ p: SkinPalette) -> some View {
         HStack(spacing: 14) {
             Image(systemName: machine.symbolName)
@@ -152,6 +148,17 @@ struct MachinePanel: View {
     }
 }
 
+/// Icon beside title, for the one wide action.
+struct WideLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 10) {
+            configuration.icon.font(.system(size: 20, weight: .semibold))
+            configuration.title
+        }
+        .padding(.vertical, 6)
+    }
+}
+
 /// Icon over title, for the big panel buttons.
 private struct StackedLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -165,7 +172,9 @@ private struct StackedLabel: LabelStyle {
 
 // MARK: - Mac controls
 
-private struct MacControlsSection: View {
+/// Power, volume, battery, Bluetooth and the App Shelf for one Mac. Used by the
+/// panel and by the session's Controls page.
+struct MacControlsSection: View {
     let controls: MacControls
     let palette: SkinPalette
     @Binding var showingShelfEditor: Bool
@@ -215,6 +224,7 @@ private struct MacControlsSection: View {
                 ForEach(MacPowerAction.allCases) { action in
                     Button {
                         if action.needsConfirmation {
+                            Haptics.warning()
                             pendingPower = action
                         } else {
                             Task { await controls.perform(action) }
@@ -262,7 +272,12 @@ private struct MacControlsSection: View {
 
                 if let level = volume.level {
                     Slider(value: Binding(get: { Double(level) },
-                                          set: { controls.setVolume(Int($0.rounded())) }),
+                                          set: { new in
+                                              let next = Int(new.rounded())
+                                              // A tick at every 10%, like detents on a knob.
+                                              if next / 10 != level / 10 { Haptics.choice() }
+                                              controls.setVolume(next)
+                                          }),
                            in: 0...100, step: 1)
                         .tint(p.accent)
                         .accessibilityLabel("Mac volume")
@@ -280,7 +295,7 @@ private struct MacControlsSection: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .paletteCard(p)
-            .sensoryFeedback(.selection, trigger: volume.muted)
+            .sensoryFeedback(.selection, trigger: volume.muted) { _, _ in Haptics.isEnabled }
         }
     }
 
@@ -480,7 +495,7 @@ private struct ControlsSignIn: View {
     }
 }
 
-private struct SectionLabel: View {
+struct SectionLabel: View {
     let text: String
     let palette: SkinPalette
 
@@ -510,7 +525,7 @@ private struct AppMonogram: View {
 }
 
 /// Pick which Mac apps sit on the App Shelf.
-private struct ShelfEditor: View {
+struct ShelfEditor: View {
     let controls: MacControls
 
     @Environment(\.dismiss) private var dismiss
@@ -546,7 +561,7 @@ private struct ShelfEditor: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .sensoryFeedback(.selection, trigger: controls.shelf)
+            .sensoryFeedback(.selection, trigger: controls.shelf) { _, _ in Haptics.isEnabled }
         }
     }
 

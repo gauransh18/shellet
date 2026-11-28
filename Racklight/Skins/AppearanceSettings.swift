@@ -1,45 +1,148 @@
 import SwiftUI
 
-/// Settings › Appearance: pick a look. Each option is previewed with that skin's
-/// real tiles on its real background, so what you see is what you get.
+/// Config: everything you can tune, in one place. Theme, haptics, how the
+/// trackpad and the screen behave.
 struct AppearanceSettings: View {
-    @AppStorage(Skin.storageKey) private var selection: Skin = .default
+    @AppStorage(Skin.storageKey) private var skin: Skin = .default
+    @AppStorage(Haptics.enabledKey) private var hapticsOn = true
+    @AppStorage(Preferences.pointerSpeed) private var pointerSpeed = 1.0
+    @AppStorage(Preferences.naturalScrolling) private var naturalScrolling = true
+    @AppStorage(Preferences.reactiveGrid) private var reactiveGrid = true
+    @AppStorage(Preferences.padShowsScreen) private var padShowsScreen = false
+    @AppStorage(Preferences.zoomLens) private var zoomLens = true
+    @AppStorage(Preferences.lensMagnification) private var lensMagnification = 2.5
+    @AppStorage(Preferences.followTyping) private var followTyping = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Changes the home screen, the add and sign-in sheets, and the controls over a remote screen.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-
-                    ForEach(Skin.allCases) { skin in
-                        SkinOption(skin: skin, isSelected: skin == selection) {
-                            selection = skin
+            Form {
+                Section {
+                    NavigationLink {
+                        ThemePicker()
+                    } label: {
+                        LabeledContent {
+                            Text(skin.name)
+                        } label: {
+                            Label("Theme", systemImage: "paintpalette")
                         }
                     }
+                    Toggle(isOn: Binding(get: { hapticsOn }, set: { on in
+                        hapticsOn = on
+                        if on { Haptics.choice() }
+                    })) {
+                        Label("Haptics", systemImage: "waveform")
+                    }
+                } header: {
+                    Text("Look & feel")
+                } footer: {
+                    Text("Haptics: clicks, scrolling, drags, screen edges and Mac gestures you can feel.")
                 }
-                .padding(16)
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
+
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Pointer speed", systemImage: "cursorarrow.motionlines")
+                        HStack(spacing: 10) {
+                            Image(systemName: "tortoise").foregroundStyle(.secondary)
+                            Slider(value: Binding(get: { pointerSpeed }, set: { new in
+                                if (new * 10).rounded() != (pointerSpeed * 10).rounded() { Haptics.choice() }
+                                pointerSpeed = new
+                            }), in: 0.4...2.5)
+                            .accessibilityLabel("Pointer speed")
+                            .accessibilityValue(String(format: "%.1f times", pointerSpeed))
+                            Image(systemName: "hare").foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    Toggle(isOn: $naturalScrolling) {
+                        Label("Natural scrolling", systemImage: "arrow.up.and.down")
+                    }
+                    Toggle(isOn: $reactiveGrid) {
+                        Label("Animated dot grid", systemImage: "circle.grid.3x3")
+                    }
+                    Toggle(isOn: $padShowsScreen) {
+                        Label("Show screen above trackpad", systemImage: "rectangle.tophalf.inset.filled")
+                    }
+                } header: {
+                    Text("Trackpad")
+                } footer: {
+                    Text("Natural scrolling: content moves with your fingers, like a Mac trackpad.")
+                }
+
+                Section {
+                    Toggle(isOn: $zoomLens) {
+                        Label("Zoom lens", systemImage: "magnifyingglass.circle")
+                    }
+                    if zoomLens {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Lens magnification \(lensMagnification, specifier: "%.1f")×")
+                            Slider(value: $lensMagnification, in: 1.5...4, step: 0.5)
+                                .accessibilityLabel("Lens magnification")
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    Toggle(isOn: $followTyping) {
+                        Label("Zoom to typing", systemImage: "character.cursor.ibeam")
+                    }
+                } header: {
+                    Text("Screen")
+                } footer: {
+                    Text("The lens magnifies what's under the pointer while you move it on the screen. Zoom to typing follows the text you type while the keyboard is up.")
+                }
+
+                Section {
+                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
+                }
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Appearance")
+            .navigationTitle("Config")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .sensoryFeedback(.selection, trigger: selection)
+            .onChange(of: naturalScrolling) { _, _ in Haptics.choice() }
+            .onChange(of: reactiveGrid) { _, _ in Haptics.choice() }
+            .onChange(of: padShowsScreen) { _, _ in Haptics.choice() }
+            .onChange(of: zoomLens) { _, _ in Haptics.choice() }
+            .onChange(of: followTyping) { _, _ in Haptics.choice() }
+            .onChange(of: lensMagnification) { _, _ in Haptics.choice() }
         }
         // A presented sheet doesn't pick up the root's colour scheme when it changes
-        // underneath it, so follow the selection here directly.
-        .preferredColorScheme(selection.colorScheme)
-        .tint(selection.tint)
-        .animation(Feel.swap, value: selection)
+        // underneath it, so follow the theme here directly.
+        .preferredColorScheme(skin.colorScheme)
+        .tint(skin.tint)
+        .animation(Feel.swap, value: skin)
+    }
+}
+
+/// Config › Theme: pick a look. Each option is previewed with that skin's real
+/// tiles on its real background, so what you see is what you get.
+struct ThemePicker: View {
+    @AppStorage(Skin.storageKey) private var selection: Skin = .default
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Changes the home screen, the sheets, and the controls in a session.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+
+                ForEach(Skin.allCases) { skin in
+                    SkinOption(skin: skin, isSelected: skin == selection) {
+                        selection = skin
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Theme")
+        .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: selection) { _, _ in Haptics.isEnabled }
     }
 }
 

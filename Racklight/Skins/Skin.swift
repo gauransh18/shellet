@@ -80,10 +80,12 @@ struct HomeModel {
     let lastError: String?
     let connectingID: Machine.ID?
 
-    /// Tapping a machine: opens its panel (screen, trackpad, Mac controls).
+    /// Tapping a machine: connects. Trackpad, screen and controls are pages there.
     let open: (Machine) -> Void
-    /// Straight to the screen (the long-press menu).
+    /// Same as tapping (the long-press menu).
     let connect: (Machine) -> Void
+    /// Controls without the screen, over Remote Login only.
+    let showControls: (Machine) -> Void
     let edit: (Machine) -> Void
     let remove: (Machine) -> Void
     let add: (BonjourBrowser.Service) -> Void
@@ -109,10 +111,12 @@ struct MachineMenu: View {
 
     var body: some View {
         Button { model.connect(machine) } label: {
-            Label("Show screen", systemImage: "play.display")
+            Label("Connect", systemImage: "play.display")
         }
-        Button { model.open(machine) } label: {
-            Label("Controls", systemImage: "slider.horizontal.below.rectangle")
+        if machine.kind == .mac {
+            Button { model.showControls(machine) } label: {
+                Label("Controls only", systemImage: "slider.horizontal.below.rectangle")
+            }
         }
         Button { model.edit(machine) } label: {
             Label("Edit", systemImage: "pencil")

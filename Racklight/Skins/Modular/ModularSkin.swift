@@ -368,7 +368,7 @@ enum Modular {
                         Spacer(minLength: 8)
                         Button(action: onSettings) { Image(systemName: "slider.vertical.3") }
                             .buttonStyle(KeyStyle())
-                            .accessibilityLabel("Appearance")
+                            .accessibilityLabel("Config")
                         Button(action: onAdd) { Image(systemName: "plus") }
                             .buttonStyle(PrimaryButtonStyle())
                             .accessibilityLabel("Add computer")

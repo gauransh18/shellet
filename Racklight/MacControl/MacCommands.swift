@@ -54,6 +54,30 @@ struct MacApp: Identifiable, Hashable {
     }
 }
 
+/// Live load figures for the Dashboard.
+struct MacStats: Equatable {
+    /// User + system, 0…100.
+    var cpuPercent: Double?
+    var memoryUsedGB: Double?
+    var memoryTotalGB: Double?
+    var diskUsedGB: Double?
+    var diskTotalGB: Double?
+    /// 1-minute load average.
+    var load: Double?
+    /// Hardware model identifier, e.g. Mac16,8.
+    var model: String?
+
+    var memoryFraction: Double? {
+        guard let used = memoryUsedGB, let total = memoryTotalGB, total > 0 else { return nil }
+        return min(used / total, 1)
+    }
+
+    var diskFraction: Double? {
+        guard let used = diskUsedGB, let total = diskTotalGB, total > 0 else { return nil }
+        return min(used / total, 1)
+    }
+}
+
 struct MacSystem: Equatable {
     var macOSVersion: String?
     /// "3 days, 4:12"
@@ -95,6 +119,12 @@ enum MacCommands {
     static let volume = "osascript -e 'get volume settings' 2>/dev/null"
     static let apps = "ls -1d /Applications/*.app /System/Applications/*.app /System/Applications/Utilities/*.app 2>/dev/null"
     static let system = "sw_vers -productVersion 2>/dev/null; uptime 2>/dev/null"
+    /// CPU and memory from one quick `top` sample, the startup disk, total RAM and model.
+    static let stats = "top -l 1 -n 0 -s 0 2>/dev/null | grep -E '^(CPU usage|PhysMem|Load Avg)'; echo '#df'; df -k / 2>/dev/null | tail -1; echo '#mem'; sysctl -n hw.memsize hw.model 2>/dev/null"
+    /// Keeps the display awake for an hour; `allowSleep` ends it early.
+    static let keepAwake = "nohup caffeinate -d -t 3600 >/dev/null 2>&1 &"
+    static let allowSleep = "pkill -f 'caffeinate -d -t 3600' 2>/dev/null; true"
+    static let isKeptAwake = "pgrep -f 'caffeinate -d -t 3600' >/dev/null && echo yes || echo no"
 
     static func setVolume(_ level: Int) -> String {
         let clamped = min(max(level, 0), 100)
@@ -183,6 +213,59 @@ enum MacCommands {
             .map { MacApp(path: $0) }
             .filter { seen.insert($0.name).inserted }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func parseStats(_ text: String) -> MacStats {
+        var stats = MacStats()
+        var section = ""
+        var memLines: [String] = []
+        for raw in text.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#") { section = line; continue }
+            switch section {
+            case "#df":
+                // Filesystem 1K-blocks Used Available Capacity …  (APFS: used = total − available)
+                let f = line.split(separator: " ", omittingEmptySubsequences: true)
+                if f.count >= 4, let total = Double(f[1]), let avail = Double(f[3]) {
+                    stats.diskTotalGB = total / 1_048_576
+                    stats.diskUsedGB = (total - avail) / 1_048_576
+                }
+            case "#mem":
+                memLines.append(line)
+            default:
+                if line.hasPrefix("CPU usage:") {
+                    // "CPU usage: 3.42% user, 9.74% sys, 86.82% idle"
+                    let numbers = line.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted)
+                        .compactMap(Double.init)
+                    if numbers.count >= 2 { stats.cpuPercent = min(numbers[0] + numbers[1], 100) }
+                } else if line.hasPrefix("PhysMem:") {
+                    // "PhysMem: 23G used (…), 397M unused."
+                    if let usedPart = line.dropFirst(8).split(separator: "(").first {
+                        stats.memoryUsedGB = gigabytes(String(usedPart))
+                    }
+                } else if line.hasPrefix("Load Avg:") {
+                    let numbers = line.dropFirst(9).split(separator: ",")
+                        .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                    stats.load = numbers.first
+                }
+            }
+        }
+        if let bytes = memLines.first.flatMap(Double.init) { stats.memoryTotalGB = bytes / 1_073_741_824 }
+        if memLines.count > 1 { stats.model = memLines[1] }
+        return stats
+    }
+
+    /// "23G used" → 23, "512M used" → 0.5.
+    private static func gigabytes(_ text: String) -> Double? {
+        let token = text.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) ?? ""
+        guard let unit = token.last, let value = Double(token.dropLast()) else { return nil }
+        switch unit {
+        case "T": return value * 1024
+        case "G": return value
+        case "M": return value / 1024
+        case "K": return value / 1_048_576
+        default: return nil
+        }
     }
 
     static func parseSystem(_ text: String) -> MacSystem {

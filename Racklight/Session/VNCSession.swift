@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Observation
 import QuartzCore
 import RoyalVNCKit
@@ -62,16 +63,27 @@ final class VNCSession {
     }
 
     @ObservationIgnored let renderer = FrameRenderer()
-    /// How the remote screen opens next time (Pad when started from "Trackpad").
-    @ObservationIgnored var initialInputMode: InputMode = .touch
     @ObservationIgnored private var connection: VNCConnection?
     @ObservationIgnored private var bridge: DelegateBridge?
     @ObservationIgnored private var connectStartedAt: CFTimeInterval = 0
     @ObservationIgnored private var sawFirstFrame = false
     @ObservationIgnored private var pendingInputAt: CFTimeInterval?
     @ObservationIgnored private var pressedButtons = Set<Int>()
+    /// When the last key was sent, to spot the screen change it causes.
+    @ObservationIgnored private var lastKeyAt: CFTimeInterval = 0
+    /// Where typing is happening on the Mac, in framebuffer pixels: the small area
+    /// that changed right after a key press (the text and caret). Updated as you type.
+    private(set) var typingFocus: CGRect?
     @ObservationIgnored fileprivate weak var framebuffer: VNCFramebuffer?
     @ObservationIgnored private var displayScan: Task<Void, Never>?
+    /// Account for Remote Login during this session (Controls page). Memory only,
+    /// cleared when the session ends.
+    @ObservationIgnored private(set) var controlCredentials: (username: String, password: String)?
+
+    func setControlCredentials(username: String, password: String) {
+        controlCredentials = (username, password)
+    }
+
     /// The Mac's saved display arrangements, read over Remote Login, if available.
     @ObservationIgnored private var arrangements: [[DisplayLayout.Arranged]] = []
     @ObservationIgnored private var arrangementFetch: Task<Void, Never>?
@@ -183,6 +195,8 @@ final class VNCSession {
             displayScan?.cancel()
             arrangementFetch?.cancel()
             framebuffer = nil
+            controlCredentials = nil
+            typingFocus = nil
             renderer.reset()
             stats.stop()
             phase = .disconnected(message)
@@ -249,6 +263,39 @@ final class VNCSession {
         }
     }
 
+    /// A rectangle of the screen changed. Within a moment of a key press, a small
+    /// change close to where you're typing is the text and caret. Anything else
+    /// (the menu bar clock, another window updating, a big redraw) is ignored, so
+    /// the zoom doesn't jump around.
+    fileprivate func regionUpdated(_ rect: CGRect) {
+        guard CACurrentMediaTime() - lastKeyAt < 0.35 else { return }
+        guard rect.width >= 2, rect.height >= 6, rect.width <= 900, rect.height <= 160 else { return }
+        // On the selected display, if there is one.
+        if let focus = focusRect, !focus.intersects(rect) { return }
+        // Not in any display's menu bar.
+        let tops = displays.isEmpty ? [CGRect(origin: .zero, size: framebufferSize)] : displays.map(\.frame)
+        if tops.contains(where: { $0.intersects(rect) && rect.minY - $0.minY < 56 }) { return }
+
+        // Near the text you're typing, or near where you last clicked if this is the
+        // first keystroke there. A new line can move down a little.
+        let anchor = typingFocus.map { CGPoint(x: $0.maxX, y: $0.midY) } ?? lastClick
+        guard let anchor else { return }
+        let dx = rect.midX - anchor.x, dy = rect.midY - anchor.y
+        guard abs(dx) < 700, dy > -120, dy < 200 else { return }
+
+        if let current = typingFocus, abs(rect.midY - current.midY) < max(current.height, 24) {
+            // Same line: follow the caret, keeping a little of the text before it.
+            typingFocus = CGRect(x: max(rect.minX - 260, current.minX - 40), y: min(rect.minY, current.minY),
+                                 width: min(rect.maxX - max(rect.minX - 260, current.minX - 40), 900),
+                                 height: max(rect.height, current.height))
+        } else {
+            typingFocus = rect
+        }
+    }
+
+    /// Where the last click landed, in framebuffer pixels: where typing will happen.
+    @ObservationIgnored private var lastClick: CGPoint?
+
     fileprivate func cursorChanged(_ cursor: VNCCursor) {
         stats.serverCursor = !cursor.isEmpty
         cursorImage = cursor.isEmpty ? nil : cursor.cgImage
@@ -286,6 +333,9 @@ final class VNCSession {
         pointer = CGPoint(x: Int(x), y: Int(y))
         pressedButtons.insert(button.rawValue)
         markInput()
+        // A click is where the next typing goes; forget the old line.
+        lastClick = CGPoint(x: Int(x), y: Int(y))
+        typingFocus = nil
         connection.mouseButtonDown(button, x: x, y: y)
     }
 
@@ -314,12 +364,16 @@ final class VNCSession {
     func press(_ keys: [VNCKeyCode]) {
         guard let connection, !keys.isEmpty else { return }
         markInput()
+        lastKeyAt = CACurrentMediaTime()
+        bridge?.watchForTyping()
         keys.forEach { connection.keyDown($0) }
         keys.reversed().forEach { connection.keyUp($0) }
     }
 
     func keyDown(_ key: VNCKeyCode) {
         markInput()
+        lastKeyAt = CACurrentMediaTime()
+        bridge?.watchForTyping()
         connection?.keyDown(key)
     }
 
@@ -339,6 +393,11 @@ final class VNCSession {
 
     private func markInput() {
         pendingInputAt = CACurrentMediaTime()
+    }
+
+    /// Where the pointer may go: the selected display, or the whole framebuffer.
+    var pointerBounds: CGRect {
+        focusRect ?? CGRect(origin: .zero, size: framebufferSize)
     }
 
     /// Keeps the pointer on the framebuffer, or on the selected display.
@@ -404,6 +463,18 @@ private final class DelegateBridge: NSObject, VNCConnectionDelegate {
                     x: UInt16, y: UInt16,
                     width: UInt16, height: UInt16) {
         renderer.framebufferUpdated(framebuffer)
+        // Only right after a key press: otherwise every changed rectangle (video,
+        // a clock) would hop to the main thread for nothing.
+        guard typingWindow.withLock({ CACurrentMediaTime() < $0 }) else { return }
+        let rect = CGRect(x: Int(x), y: Int(y), width: Int(width), height: Int(height))
+        onMain { $0.regionUpdated(rect) }
+    }
+
+    /// Until when update rectangles are reported as typing.
+    private let typingWindow = OSAllocatedUnfairLock(initialState: CFTimeInterval(0))
+
+    func watchForTyping() {
+        typingWindow.withLock { $0 = CACurrentMediaTime() + 0.35 }
     }
 
     func connection(_ connection: VNCConnection,

@@ -31,7 +31,7 @@ struct RootView: View {
             if isRemote {
                 // Deeper: the remote screen comes in from the trailing side, a short travel
                 // with a fade; going back is the mirror.
-                RemoteView(session: session)
+                RemoteView(session: session, store: store)
                     .transition(pageTransition(from: .trailing))
             } else {
                 MachineListView(session: session, store: store, browser: browser)
@@ -46,12 +46,16 @@ struct RootView: View {
         .animation(reduceMotion ? Feel.reduced : Feel.panel, value: isRemote)
         // The connecting card leaves quicker than things arrive.
         .animation(reduceMotion ? Feel.reduced : Feel.exit, value: session.phase == .connected)
-        .sensoryFeedback(.success, trigger: session.phase) { _, new in new == .connected }
-        .sensoryFeedback(.error, trigger: session.lastError) { _, new in new != nil }
-        .onChange(of: session.phase) { _, phase in
+        .onChange(of: session.phase) { old, phase in
             if phase == .connected, let id = session.machineID {
                 store.markConnected(id)
+                Haptics.success()
             }
+            // Leaving on purpose (no error) is a soft close.
+            if case .disconnected(nil) = phase, old == .connected { Haptics.open() }
+        }
+        .onChange(of: session.lastError) { _, message in
+            if message != nil { Haptics.error() }
         }
     }
 

@@ -25,8 +25,8 @@ struct MachineListView: View {
             }
         }
         .refreshable { await store.checkAll() }
-        .sensoryFeedback(.impact(weight: .medium), trigger: connectingID) { _, new in new != nil }
-        .sensoryFeedback(.selection, trigger: editor?.id) { _, new in new != nil }
+        .sensoryFeedback(.impact(weight: .medium), trigger: connectingID) { _, new in new != nil && Haptics.isEnabled }
+        .sensoryFeedback(.selection, trigger: editor?.id) { _, new in new != nil && Haptics.isEnabled }
         .sheet(item: $editor) { request in
             MachineEditor(request: request,
                           hasSavedPassword: CredentialVault.hasPassword(for: request.machine.id)) { machine, password, remember, connectNow in
@@ -41,8 +41,7 @@ struct MachineListView: View {
         .sheet(item: $panelMachine) { machine in
             MachinePanel(machine: machine,
                          status: store.status(for: machine),
-                         onScreen: { openRemote(machine, mode: .touch) },
-                         onTrackpad: { openRemote(machine, mode: .pad) },
+                         connect: { openRemote(machine) },
                          onUsername: { name in
                              var updated = machine
                              updated.username = name
@@ -85,10 +84,11 @@ struct MachineListView: View {
                   browseFailure: browser.failure,
                   lastError: session.lastError,
                   connectingID: connectingID,
-                  open: { panelMachine = $0 },
-                  connect: { machine in
-                      session.initialInputMode = .touch
-                      Task { await connect(machine) }
+                  open: { machine in Task { await connect(machine) } },
+                  connect: { machine in Task { await connect(machine) } },
+                  showControls: { machine in
+                      Haptics.open()
+                      panelMachine = machine
                   },
                   edit: { editor = EditorRequest(mode: .edit, machine: $0) },
                   remove: { store.delete($0) },
@@ -109,11 +109,10 @@ struct MachineListView: View {
 
     /// From the panel: close it, then connect once it's gone (a sign-in sheet can't
     /// present while another sheet is still leaving).
-    private func openRemote(_ machine: Machine, mode: InputMode) {
+    private func openRemote(_ machine: Machine) {
         panelMachine = nil
         Task {
             try? await Task.sleep(for: .milliseconds(450))
-            session.initialInputMode = mode
             // Pick up a username typed in the panel.
             await connect(store.machines.first { $0.id == machine.id } ?? machine)
         }
@@ -175,8 +174,10 @@ struct MachineListView: View {
                                          password: password ?? "",
                                          displayName: machine.name,
                                          machineID: machine.id))
-        // Macs with more than one display: learn exactly where each one is.
+        // Macs: the session's Controls page and the display layout both use
+        // Remote Login with the same account. Kept in memory for this session only.
         if machine.kind == .mac, let password {
+            session.setControlCredentials(username: target.username, password: password)
             session.fetchDisplayArrangement(host: target.host, username: target.username,
                                             password: password, machineID: machine.id)
         }

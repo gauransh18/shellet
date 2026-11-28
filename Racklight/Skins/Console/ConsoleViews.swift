@@ -214,7 +214,7 @@ extension Console {
                             .foregroundStyle(Theme.dim)
                             .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                             .contentShape(Rectangle())
-                            .accessibilityLabel("Appearance")
+                            .accessibilityLabel("Config")
                     }
                     .padding(.top, 8)
                 }

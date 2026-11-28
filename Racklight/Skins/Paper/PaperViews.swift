@@ -195,7 +195,7 @@ extension Paper {
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .hoverEffect(.highlight)
-                    .accessibilityLabel("Appearance")
+                    .accessibilityLabel("Config")
                     Button(action: onAdd) {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .semibold))
