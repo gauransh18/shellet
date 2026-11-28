@@ -60,6 +60,10 @@ struct MacDisplay: Identifiable, Equatable {
     var name: String
     /// 0…1, or nil when it can't be set.
     var brightness: Double?
+    /// A monitor's own speaker volume over DDC (0…1), or nil when it doesn't answer.
+    var volume: Double? = nil
+    /// The monitor's highest volume value.
+    var volumeMax = 100
 
     var id: String {
         switch source {
@@ -210,8 +214,13 @@ enum MacCommands {
             name=$(printf '%s' "$line" | sed 's/^\[[0-9]*\] //; s/ ([^)]*)$//')
             v=$("$M" display "$n" get luminance 2>/dev/null) || v=-1
             x=$("$M" display "$n" max luminance 2>/dev/null) || x=100
+            a=-1; b=100
+            if [ "$v" != -1 ]; then
+              a=$("$M" display "$n" get volume 2>/dev/null) || a=-1
+              [ "$a" = -1 ] || b=$("$M" display "$n" max volume 2>/dev/null) || b=100
+            fi
             uuid=$(printf '%s' "$line" | sed -n 's/.*(\([0-9A-Fa-f-]*\))$/\1/p')
-            printf 'RLD\t%s\t%s\t%s\t%s\t%s\n' "$n" "$v" "$x" "$name" "$uuid"
+            printf 'RLD\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$v" "$x" "$name" "$uuid" "$a" "$b"
           done
         fi
         """#
@@ -232,6 +241,16 @@ enum MacCommands {
         case .fixed:
             return nil
         }
+    }
+
+    /// Sets a monitor's speaker volume (0…1) over DDC.
+    static func setMonitorVolume(_ level: Double, for display: MacDisplay) -> String? {
+        guard case .ddc(let target, _) = display.source else { return nil }
+        let value = Int((min(max(level, 0), 1) * Double(display.volumeMax)).rounded())
+        return """
+        M=$(command -v m1ddc || ls /opt/homebrew/bin/m1ddc /usr/local/bin/m1ddc 2>/dev/null | head -1)
+        [ -n "$M" ] && "$M" display '\(target)' set volume \(value) 2>/dev/null
+        """
     }
 
     /// Built-in displays through DisplayServices (what the brightness keys use).
@@ -297,7 +316,12 @@ enum MacCommands {
                 // A monitor that doesn't answer DDC is listed with the others.
                 if let value {
                     let display = isUUID(uuid) ? uuid : String(index)
-                    monitors.append(MacDisplay(source: .ddc(display: display, max: max), name: f[4], brightness: value))
+                    var monitor = MacDisplay(source: .ddc(display: display, max: max), name: f[4], brightness: value)
+                    if f.count > 7, let volume = Double(f[6]), volume >= 0 {
+                        monitor.volumeMax = Int(f[7]).flatMap { $0 > 0 ? $0 : nil } ?? 100
+                        monitor.volume = min(volume / Double(monitor.volumeMax), 1)
+                    }
+                    monitors.append(monitor)
                     if isUUID(uuid) { monitorUUIDs.insert(uuid) }
                 }
             }

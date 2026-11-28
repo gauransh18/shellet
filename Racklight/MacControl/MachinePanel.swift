@@ -221,7 +221,7 @@ struct MacControlsSection: View {
                     switch part {
                     case .power: power(p)
                     case .sound:
-                        if controls.volume != nil || !controls.audioOutputs.isEmpty { soundCard(p) }
+                        if controls.volume != nil || !controls.audioOutputs.isEmpty || !controls.monitorSpeakers.isEmpty { soundCard(p) }
                     case .brightness:
                         if !controls.displays.isEmpty || !controls.brightnessAvailable { brightnessCard(p) }
                     case .battery:
@@ -280,6 +280,11 @@ struct MacControlsSection: View {
     private func soundCard(_ p: SkinPalette) -> some View {
         let volume = controls.volume ?? MacVolume(level: nil, muted: false)
         let current = controls.currentOutput
+        // macOS can't set an HDMI/DisplayPort output's volume, but m1ddc can set the
+        // monitor's own: that slider stands in when the Mac plays through it.
+        let playingMonitor = volume.level == nil
+            ? controls.monitorSpeakers.first { $0.name == current?.name } : nil
+        let otherMonitors = controls.monitorSpeakers.filter { $0.id != playingMonitor?.id }
         return VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Sound", palette: p)
             VStack(spacing: 0) {
@@ -316,14 +321,22 @@ struct MacControlsSection: View {
                             .foregroundStyle(p.secondary)
                             .frame(width: 42, alignment: .trailing)
                             .contentTransition(.numericText())
-                    } else {
+                    } else if playingMonitor == nil {
                         Label(noVolumeText(current), systemImage: "speaker.slash")
                             .font(.footnote)
                             .foregroundStyle(p.secondary)
                     }
                 }
-                .padding(14)
+                .padding(playingMonitor == nil ? 14 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let playingMonitor {
+                    monitorVolumeRow(p, playingMonitor, caption: "Volume on the monitor")
+                }
+                ForEach(otherMonitors) { monitor in
+                    Rectangle().fill(p.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14)
+                    monitorVolumeRow(p, monitor, caption: "\(monitor.name) speakers")
+                }
             }
             .paletteCard(p)
             .sensoryFeedback(.selection, trigger: volume.muted) { _, _ in Haptics.isEnabled }
@@ -382,6 +395,35 @@ struct MacControlsSection: View {
                 .accessibilityValue("\(Int((level * 100).rounded())) percent")
                 Image(systemName: "sun.max.fill").foregroundStyle(p.text).frame(width: 22)
                 Text("\(Int((level * 100).rounded()))%")
+                    .font(p.monoFont)
+                    .foregroundStyle(p.secondary)
+                    .frame(width: 42, alignment: .trailing)
+                    .contentTransition(.numericText())
+            }
+        }
+        .padding(14)
+    }
+
+    /// A monitor's own speaker volume, set over DDC with m1ddc.
+    private func monitorVolumeRow(_ p: SkinPalette, _ monitor: MacDisplay, caption: String) -> some View {
+        let level = monitor.volume ?? 0
+        let percent = Int((level * 100).rounded())
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(caption).font(.caption).foregroundStyle(p.secondary)
+            HStack(spacing: 12) {
+                Image(systemName: "tv.and.mediabox")
+                    .foregroundStyle(p.text)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                Slider(value: Binding(get: { level }, set: { new in
+                    // A tick at every 10%, like the Mac's own volume slider here.
+                    if Int(new * 10) != Int(level * 10) { Haptics.choice() }
+                    controls.setMonitorVolume(new, for: monitor)
+                }), in: 0...1)
+                .tint(p.accent)
+                .accessibilityLabel("\(monitor.name) volume")
+                .accessibilityValue("\(percent) percent")
+                Text("\(percent)%")
                     .font(p.monoFont)
                     .foregroundStyle(p.secondary)
                     .frame(width: 42, alignment: .trailing)

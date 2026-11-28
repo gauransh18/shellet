@@ -50,6 +50,7 @@ final class MacControls {
     @ObservationIgnored private var link: MacLink?
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
     @ObservationIgnored private var brightnessTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var monitorVolumeTasks: [String: Task<Void, Never>] = [:]
 
     init(machine: Machine) {
         self.machine = machine
@@ -148,6 +149,31 @@ final class MacControls {
             // DisplayServices prints "ok"; m1ddc prints "Writing N".
             if !result.contains("ok") && !result.contains("Writing") {
                 self?.notice = Notice(text: "Couldn't change the brightness of \(display.name).", isError: true)
+            }
+        }
+    }
+
+    /// Monitors with speakers whose volume m1ddc can set. When the Mac's outputs are
+    /// known, only monitors that are one of them (macOS names them after the monitor).
+    var monitorSpeakers: [MacDisplay] {
+        displays.filter { display in
+            display.volume != nil
+                && (audioOutputs.isEmpty || audioOutputs.contains { $0.name == display.name })
+        }
+    }
+
+    /// Follows the slider like `setBrightness`, setting the monitor's own volume.
+    func setMonitorVolume(_ level: Double, for display: MacDisplay) {
+        guard let index = displays.firstIndex(where: { $0.id == display.id }) else { return }
+        displays[index].volume = level
+        monitorVolumeTasks[display.id]?.cancel()
+        monitorVolumeTasks[display.id] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let link = self?.link else { return }
+            guard let command = MacCommands.setMonitorVolume(level, for: display) else { return }
+            let result = (try? await link.run(command)) ?? ""
+            if !result.contains("Writing") {
+                self?.notice = Notice(text: "Couldn't change the volume of \(display.name).", isError: true)
             }
         }
     }
@@ -281,11 +307,12 @@ final class MockMacLink: MacLink {
         case MacCommands.isKeptAwake:
             return "no"
         case MacCommands.brightness():
-            return "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440\nRLB\t17\t0\t-1\t1135x789\n#m1ddc\nRLD\t1\t40\t100\tXV272U F3"
+            return "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440\nRLB\t17\t0\t-1\t1135x789\n#m1ddc\nRLD\t1\t40\t100\tXV272U F3\tB6194C66-9517-4244-A813-E7F8A6F8AFA5\t30\t100"
         case MacCommands.audioOutputs():
             return "#swift\nRL\t112\t0\t0\tXV272U F3\nRL\t98\t1\t1\tMacBook Pro Speakers\nRL\t140\t0\t1\tAirPods Pro"
         default:
-            return ""
+            // Brightness and volume writes answer like m1ddc.
+            return command.contains(" set ") ? "Writing" : ""
         }
     }
 
