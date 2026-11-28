@@ -208,6 +208,7 @@ struct MacControlsSection: View {
             VStack(alignment: .leading, spacing: 18) {
                 power(p)
                 if controls.volume != nil || !controls.audioOutputs.isEmpty { soundCard(p) }
+                if !controls.displays.isEmpty || !controls.brightnessAvailable { brightnessCard(p) }
                 if let battery = controls.battery { batteryCard(p, battery) }
                 bluetoothCard(p)
                 shelfCard(p)
@@ -315,6 +316,68 @@ struct MacControlsSection: View {
                     .foregroundStyle(p.secondary)
             }
         }
+    }
+
+    /// A slider for each display macOS can set (the built-in screen); the others are
+    /// named with where to change them.
+    private func brightnessCard(_ p: SkinPalette) -> some View {
+        let adjustable = controls.displays.filter { $0.brightness != nil }
+        let fixed = controls.displays.filter { $0.brightness == nil }
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Brightness", palette: p)
+            VStack(spacing: 0) {
+                ForEach(Array(adjustable.enumerated()), id: \.element.id) { index, display in
+                    VStack(spacing: 0) {
+                        if index > 0 { Rectangle().fill(p.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14) }
+                        brightnessRow(p, display)
+                    }
+                }
+                if !fixed.isEmpty || !controls.brightnessAvailable {
+                    if !adjustable.isEmpty { Rectangle().fill(p.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14) }
+                    Label(fixedText(fixed), systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(p.secondary)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .paletteCard(p)
+        }
+    }
+
+    private func brightnessRow(_ p: SkinPalette, _ display: MacDisplay) -> some View {
+        let level = display.brightness ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            if controls.displays.count > 1 {
+                Text(display.name).font(.caption).foregroundStyle(p.secondary)
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "sun.min").foregroundStyle(p.secondary).frame(width: 22)
+                Slider(value: Binding(get: { level }, set: { new in
+                    // A tick at every 10%, like the brightness keys' steps.
+                    if Int(new * 10) != Int(level * 10) { Haptics.choice() }
+                    controls.setBrightness(new, for: display)
+                }), in: 0...1)
+                .tint(p.accent)
+                .accessibilityLabel("\(display.name) brightness")
+                .accessibilityValue("\(Int((level * 100).rounded())) percent")
+                Image(systemName: "sun.max.fill").foregroundStyle(p.text).frame(width: 22)
+                Text("\(Int((level * 100).rounded()))%")
+                    .font(p.monoFont)
+                    .foregroundStyle(p.secondary)
+                    .frame(width: 42, alignment: .trailing)
+                    .contentTransition(.numericText())
+            }
+        }
+        .padding(14)
+    }
+
+    private func fixedText(_ fixed: [MacDisplay]) -> String {
+        if !controls.brightnessAvailable {
+            return "Changing brightness from here needs Xcode's Command Line Tools on the Mac (xcode-select --install)."
+        }
+        let names = fixed.map(\.name).joined(separator: " and ")
+        return "\(names) \(fixed.count == 1 ? "sets its" : "set their") own brightness: use the monitor's buttons, or the iPad for Sidecar. macOS can only change built-in screens."
     }
 
     private func outputPicker(_ p: SkinPalette, current: AudioOutput?) -> some View {

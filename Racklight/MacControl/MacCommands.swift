@@ -42,6 +42,19 @@ enum AudioOutputTool: Equatable {
     case unavailable
 }
 
+/// One of the Mac's displays, for the brightness slider.
+struct MacDisplay: Identifiable, Equatable {
+    /// CoreGraphics display ID.
+    var id: Int
+    var isBuiltIn: Bool
+    /// 0…1, or nil when macOS can't set it (external monitors, Sidecar).
+    var brightness: Double?
+    /// "1512x982"
+    var size: String
+
+    var name: String { isBuiltIn ? "Built-in display" : "Display \(size.replacingOccurrences(of: "x", with: "×"))" }
+}
+
 struct BluetoothDevice: Identifiable, Equatable {
     var name: String
     var kind: String?
@@ -147,6 +160,77 @@ enum MacCommands {
     static let allowSleep = "pkill -f 'caffeinate -d -t 3600' 2>/dev/null; true"
     static let isKeptAwake = "pgrep -f 'caffeinate -d -t 3600' >/dev/null && echo yes || echo no"
 
+    // MARK: Swift scripts
+
+    /// Runs a Swift script on the Mac, only when the developer tools are installed
+    /// (checked with `xcode-select -p`: `/usr/bin/swift` without them pops an install
+    /// dialog on the Mac). Prints `#swift` then the script's output, or `#none`.
+    static func swiftScript(_ script: String, _ arguments: String, otherwise fallback: String = "echo '#none'") -> String {
+        """
+        if xcode-select -p >/dev/null 2>&1; then
+          d=$(mktemp -d) && cat > "$d/run.swift" <<'RLEOF'
+        \(script)
+        RLEOF
+          echo '#swift'; swift "$d/run.swift" \(arguments) 2>/dev/null; rm -rf "$d"
+        else
+          \(fallback)
+        fi
+        """
+    }
+
+    // MARK: Brightness
+
+    /// Lists displays with their brightness, or sets one (0…1).
+    static func brightness(set id: Int? = nil, to level: Double? = nil) -> String {
+        if let id, let level {
+            return swiftScript(brightnessScript, "set \(id) \(String(format: "%.3f", min(max(level, 0), 1)))")
+        }
+        return swiftScript(brightnessScript, "list")
+    }
+
+    /// Built-in displays through DisplayServices (what the brightness keys use).
+    /// External monitors and Sidecar report -1: macOS can't set them.
+    private static let brightnessScript = #"""
+    import Foundation
+    import CoreGraphics
+    typealias GetBrightness = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
+    typealias SetBrightness = @convention(c) (UInt32, Float) -> Int32
+    typealias CanChange = @convention(c) (UInt32) -> Bool
+    let lib = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
+    func symbol<T>(_ name: String, _ type: T.Type) -> T? {
+        guard let lib, let pointer = dlsym(lib, name) else { return nil }
+        return unsafeBitCast(pointer, to: type)
+    }
+    let get = symbol("DisplayServicesGetBrightness", GetBrightness.self)
+    let set = symbol("DisplayServicesSetBrightness", SetBrightness.self)
+    let can = symbol("DisplayServicesCanChangeBrightness", CanChange.self)
+    let args = CommandLine.arguments
+    if args.count > 3, args[1] == "set", let id = UInt32(args[2]), let value = Float(args[3]), let set {
+        print(set(id, max(0, min(1, value))) == 0 ? "ok" : "error")
+    } else {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        if CGGetOnlineDisplayList(16, &ids, &count) != .success || count == 0 {
+            ids = [CGMainDisplayID()]; count = 1
+        }
+        for id in ids.prefix(Int(count)) {
+            var level: Float = -1
+            let adjustable = (can?(id) ?? false) && (get?(id, &level) ?? -1) == 0
+            print("RLB\t\(id)\t\(CGDisplayIsBuiltin(id) != 0 ? 1 : 0)\t\(adjustable ? level : -1)\t\(CGDisplayPixelsWide(id))x\(CGDisplayPixelsHigh(id))")
+        }
+    }
+    """#
+
+    static func parseBrightness(_ text: String) -> [MacDisplay] {
+        text.split(separator: "\n").compactMap { line in
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard f.count == 5, f[0] == "RLB", let id = Int(f[1]), let level = Double(f[3]) else { return nil }
+            return MacDisplay(id: id, isBuiltIn: f[2] == "1", brightness: level >= 0 ? level : nil, size: f[4])
+        }
+        // Adjustable ones first.
+        .sorted { ($0.brightness != nil ? 0 : 1, $0.id) < ($1.brightness != nil ? 0 : 1, $1.id) }
+    }
+
     // MARK: Sound output
 
     /// Lists outputs (or, with an ID, switches to it). Uses the CoreAudio script when
@@ -156,17 +240,10 @@ enum MacCommands {
     static func audioOutputs(switchTo id: Int? = nil) -> String {
         let action = id.map { "set \($0)" } ?? "list"
         let sasArgs = id.map { "-t output -i \($0)" } ?? "-a -t output -f json; echo '#current'; \"$SAS\" -c -t output -f json"
-        return """
-        if xcode-select -p >/dev/null 2>&1; then
-          d=$(mktemp -d) && cat > "$d/out.swift" <<'RLEOF'
-        \(audioScript)
-        RLEOF
-          echo '#swift'; swift "$d/out.swift" \(action) 2>/dev/null; rm -rf "$d"
-        else
-          SAS=$(command -v SwitchAudioSource || ls /opt/homebrew/bin/SwitchAudioSource /usr/local/bin/SwitchAudioSource 2>/dev/null | head -1)
+        return swiftScript(audioScript, action, otherwise: """
+        SAS=$(command -v SwitchAudioSource || ls /opt/homebrew/bin/SwitchAudioSource /usr/local/bin/SwitchAudioSource 2>/dev/null | head -1)
           if [ -n "$SAS" ]; then echo '#sas'; "$SAS" \(sasArgs); else echo '#none'; fi
-        fi
-        """
+        """)
     }
 
     /// Prints `RL<tab>id<tab>current<tab>volume<tab>name` per output, or switches the

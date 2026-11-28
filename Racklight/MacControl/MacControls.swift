@@ -27,6 +27,9 @@ final class MacControls {
     private(set) var audioOutputs: [AudioOutput] = []
     private(set) var audioTool: AudioOutputTool = .unavailable
     private(set) var isSwitchingOutput = false
+    private(set) var displays: [MacDisplay] = []
+    /// False when the Mac lacks the developer tools the brightness script needs.
+    private(set) var brightnessAvailable = true
 
     var currentOutput: AudioOutput? { audioOutputs.first(where: \.isCurrent) }
     /// True while Racklight's own `caffeinate` is keeping the display awake.
@@ -44,6 +47,7 @@ final class MacControls {
 
     @ObservationIgnored private var link: MacLink?
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
+    @ObservationIgnored private var brightnessTasks: [Int: Task<Void, Never>] = [:]
 
     init(machine: Machine) {
         self.machine = machine
@@ -102,10 +106,15 @@ final class MacControls {
 
         async let awakeText = try? link.run(MacCommands.isKeptAwake)
         async let outputsText = try? link.run(MacCommands.audioOutputs())
+        async let brightnessText = try? link.run(MacCommands.brightness())
         battery = await batteryText.flatMap(MacCommands.parseBattery)
         keptAwake = await awakeText?.contains("yes") ?? false
         if let text = await outputsText {
             (audioTool, audioOutputs) = MacCommands.parseAudioOutputs(text)
+        }
+        if let text = await brightnessText {
+            brightnessAvailable = text.contains("#swift")
+            displays = MacCommands.parseBrightness(text)
         }
         volume = await volumeText.map(MacCommands.parseVolume)
         bluetooth = await bluetoothText.map(MacCommands.parseBluetooth) ?? []
@@ -119,6 +128,21 @@ final class MacControls {
         guard let link else { return }
         if let text = try? await link.run(MacCommands.stats) {
             stats = MacCommands.parseStats(text)
+        }
+    }
+
+    /// Follows the slider: sends the latest value at most every ~150 ms per display.
+    func setBrightness(_ level: Double, for display: MacDisplay) {
+        guard let index = displays.firstIndex(where: { $0.id == display.id }) else { return }
+        displays[index].brightness = level
+        brightnessTasks[display.id]?.cancel()
+        brightnessTasks[display.id] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let link = self?.link else { return }
+            let result = (try? await link.run(MacCommands.brightness(set: display.id, to: level))) ?? ""
+            if !result.contains("ok") {
+                self?.notice = Notice(text: "Couldn't change the brightness of \(display.name).", isError: true)
+            }
         }
     }
 
@@ -249,6 +273,8 @@ final class MockMacLink: MacLink {
             return "Load Avg: 1.87, 2.20, 2.49\nCPU usage: 13.42% user, 9.74% sys, 76.84% idle\nPhysMem: 17G used (3934M wired), 7G unused.\n#df\n/dev/disk3s1s1   971350180  13437036  414006316    49%  486811 140063160    0%   /\n#mem\n25769803776\nMac16,8"
         case MacCommands.isKeptAwake:
             return "no"
+        case MacCommands.brightness():
+            return "#swift\nRLB\t1\t1\t0.62\t1512x982\nRLB\t3\t0\t-1\t2560x1440"
         case MacCommands.audioOutputs():
             return "#swift\nRL\t112\t0\t0\tXV272U F3\nRL\t98\t1\t1\tMacBook Pro Speakers\nRL\t140\t0\t1\tAirPods Pro"
         default:
