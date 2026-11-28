@@ -24,6 +24,11 @@ final class MacControls {
     private(set) var apps: [MacApp] = []
     private(set) var system = MacSystem()
     private(set) var stats = MacStats()
+    private(set) var audioOutputs: [AudioOutput] = []
+    private(set) var audioTool: AudioOutputTool = .unavailable
+    private(set) var isSwitchingOutput = false
+
+    var currentOutput: AudioOutput? { audioOutputs.first(where: \.isCurrent) }
     /// True while Racklight's own `caffeinate` is keeping the display awake.
     private(set) var keptAwake = false
     /// Paths of the apps pinned to the App Shelf for this Mac.
@@ -96,8 +101,12 @@ final class MacControls {
         async let systemText = try? link.run(MacCommands.system)
 
         async let awakeText = try? link.run(MacCommands.isKeptAwake)
+        async let outputsText = try? link.run(MacCommands.audioOutputs())
         battery = await batteryText.flatMap(MacCommands.parseBattery)
         keptAwake = await awakeText?.contains("yes") ?? false
+        if let text = await outputsText {
+            (audioTool, audioOutputs) = MacCommands.parseAudioOutputs(text)
+        }
         volume = await volumeText.map(MacCommands.parseVolume)
         bluetooth = await bluetoothText.map(MacCommands.parseBluetooth) ?? []
         apps = await appsText.map(MacCommands.parseApps) ?? []
@@ -110,6 +119,28 @@ final class MacControls {
         guard let link else { return }
         if let text = try? await link.run(MacCommands.stats) {
             stats = MacCommands.parseStats(text)
+        }
+    }
+
+    /// Switches the Mac's sound output, then reads the volume again (it's per output).
+    func switchOutput(to output: AudioOutput) async {
+        guard let link, !output.isCurrent, !isSwitchingOutput else { return }
+        isSwitchingOutput = true
+        defer { isSwitchingOutput = false }
+        let previous = audioOutputs
+        // Show the choice straight away; put it back if the Mac says no.
+        for index in audioOutputs.indices { audioOutputs[index].isCurrent = audioOutputs[index].id == output.id }
+        let result = (try? await link.run(MacCommands.audioOutputs(switchTo: output.id))) ?? ""
+        let worked = audioTool == .switchAudioSource ? !result.contains("#none") : result.contains("ok")
+        if worked {
+            notice = Notice(text: "Sound now plays on \(output.name).", isError: false)
+        } else {
+            audioOutputs = previous
+            notice = Notice(text: "Couldn't switch the sound to \(output.name).", isError: true)
+        }
+        if let text = try? await link.run(MacCommands.volume) { volume = MacCommands.parseVolume(text) }
+        if let text = try? await link.run(MacCommands.audioOutputs()) {
+            (audioTool, audioOutputs) = MacCommands.parseAudioOutputs(text)
         }
     }
 
@@ -218,6 +249,8 @@ final class MockMacLink: MacLink {
             return "Load Avg: 1.87, 2.20, 2.49\nCPU usage: 13.42% user, 9.74% sys, 76.84% idle\nPhysMem: 17G used (3934M wired), 7G unused.\n#df\n/dev/disk3s1s1   971350180  13437036  414006316    49%  486811 140063160    0%   /\n#mem\n25769803776\nMac16,8"
         case MacCommands.isKeptAwake:
             return "no"
+        case MacCommands.audioOutputs():
+            return "#swift\nRL\t112\t0\t0\tXV272U F3\nRL\t98\t1\t1\tMacBook Pro Speakers\nRL\t140\t0\t1\tAirPods Pro"
         default:
             return ""
         }

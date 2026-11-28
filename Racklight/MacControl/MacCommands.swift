@@ -21,6 +21,27 @@ struct MacVolume: Equatable {
     var muted: Bool
 }
 
+/// A sound output on the Mac (speakers, headphones, an HDMI monitor…).
+struct AudioOutput: Identifiable, Equatable {
+    /// CoreAudio device ID (or SwitchAudioSource's ID, the same number).
+    var id: Int
+    var name: String
+    var isCurrent: Bool
+    /// False for outputs macOS can't set the volume of (HDMI, DisplayPort);
+    /// nil when the tool can't tell.
+    var hasVolume: Bool?
+}
+
+/// How Racklight can switch the Mac's sound output. macOS has no built-in command.
+enum AudioOutputTool: Equatable {
+    /// A small CoreAudio script, run with `swift` (needs Xcode or the Command Line Tools).
+    case swiftScript
+    /// The free `SwitchAudioSource` tool (`brew install switchaudio-osx`).
+    case switchAudioSource
+    /// Neither is installed.
+    case unavailable
+}
+
 struct BluetoothDevice: Identifiable, Equatable {
     var name: String
     var kind: String?
@@ -125,6 +146,100 @@ enum MacCommands {
     static let keepAwake = "nohup caffeinate -d -t 3600 >/dev/null 2>&1 &"
     static let allowSleep = "pkill -f 'caffeinate -d -t 3600' 2>/dev/null; true"
     static let isKeptAwake = "pgrep -f 'caffeinate -d -t 3600' >/dev/null && echo yes || echo no"
+
+    // MARK: Sound output
+
+    /// Lists outputs (or, with an ID, switches to it). Uses the CoreAudio script when
+    /// the developer tools are installed: checked with `xcode-select -p` first,
+    /// because `/usr/bin/swift` without them pops an install dialog on the Mac.
+    /// Otherwise SwitchAudioSource from Homebrew, otherwise reports `#none`.
+    static func audioOutputs(switchTo id: Int? = nil) -> String {
+        let action = id.map { "set \($0)" } ?? "list"
+        let sasArgs = id.map { "-t output -i \($0)" } ?? "-a -t output -f json; echo '#current'; \"$SAS\" -c -t output -f json"
+        return """
+        if xcode-select -p >/dev/null 2>&1; then
+          d=$(mktemp -d) && cat > "$d/out.swift" <<'RLEOF'
+        \(audioScript)
+        RLEOF
+          echo '#swift'; swift "$d/out.swift" \(action) 2>/dev/null; rm -rf "$d"
+        else
+          SAS=$(command -v SwitchAudioSource || ls /opt/homebrew/bin/SwitchAudioSource /usr/local/bin/SwitchAudioSource 2>/dev/null | head -1)
+          if [ -n "$SAS" ]; then echo '#sas'; "$SAS" \(sasArgs); else echo '#none'; fi
+        fi
+        """
+    }
+
+    /// Prints `RL<tab>id<tab>current<tab>volume<tab>name` per output, or switches the
+    /// default output with `set <id>` and prints `ok`.
+    private static let audioScript = #"""
+    import CoreAudio
+    import AudioToolbox
+    func address(_ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    var defaultAddress = address(kAudioHardwarePropertyDefaultOutputDevice)
+    let args = CommandLine.arguments
+    if args.count > 2, args[1] == "set", var target = AudioDeviceID(args[2]) {
+        let status = AudioObjectSetPropertyData(system, &defaultAddress, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &target)
+        print(status == noErr ? "ok" : "error \(status)")
+    } else {
+        var devicesAddress = address(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        AudioObjectGetPropertyDataSize(system, &devicesAddress, 0, nil, &size)
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(system, &devicesAddress, 0, nil, &size, &ids)
+        var current = AudioDeviceID(0)
+        var currentSize = UInt32(MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(system, &defaultAddress, 0, nil, &currentSize, &current)
+        for id in ids {
+            var streams = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput)
+            var streamSize: UInt32 = 0
+            AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamSize)
+            guard streamSize > 0 else { continue }
+            var nameAddress = address(kAudioObjectPropertyName)
+            var name: Unmanaged<CFString>?
+            var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            AudioObjectGetPropertyData(id, &nameAddress, 0, nil, &nameSize, &name)
+            var volume = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
+            let label = (name?.takeRetainedValue() as String?) ?? "Output \(id)"
+            print("RL\t\(id)\t\(id == current ? 1 : 0)\t\(AudioObjectHasProperty(id, &volume) ? 1 : 0)\t\(label)")
+        }
+    }
+    """#
+
+    static func parseAudioOutputs(_ text: String) -> (tool: AudioOutputTool, outputs: [AudioOutput]) {
+        let lines = text.split(separator: "\n").map(String.init)
+        if lines.contains("#swift") {
+            let outputs = lines.compactMap { line -> AudioOutput? in
+                let f = line.split(separator: "\t", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+                guard f.count == 5, f[0] == "RL", let id = Int(f[1]) else { return nil }
+                return AudioOutput(id: id, name: f[4], isCurrent: f[2] == "1", hasVolume: f[3] == "1")
+            }
+            return (.swiftScript, outputs)
+        }
+        if lines.contains("#sas") {
+            // JSON lines: {"name": "…", "type": "output", "id": "98", "uid": "…"}; then the current one.
+            var outputs: [AudioOutput] = []
+            var currentID: Int?
+            var afterCurrent = false
+            for line in lines {
+                if line == "#current" { afterCurrent = true; continue }
+                guard let data = line.data(using: .utf8),
+                      let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      let id = (object["id"] as? String).flatMap(Int.init) ?? object["id"] as? Int else { continue }
+                if afterCurrent {
+                    currentID = id
+                } else {
+                    outputs.append(AudioOutput(id: id, name: object["name"] as? String ?? "Output \(id)",
+                                               isCurrent: false, hasVolume: nil))
+                }
+            }
+            for index in outputs.indices where outputs[index].id == currentID { outputs[index].isCurrent = true }
+            return (.switchAudioSource, outputs)
+        }
+        return (.unavailable, [])
+    }
 
     static func setVolume(_ level: Int) -> String {
         let clamped = min(max(level, 0), 100)

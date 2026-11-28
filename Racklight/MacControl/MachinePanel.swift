@@ -207,7 +207,7 @@ struct MacControlsSection: View {
         case .ready:
             VStack(alignment: .leading, spacing: 18) {
                 power(p)
-                if let volume = controls.volume { volumeCard(p, volume) }
+                if controls.volume != nil || !controls.audioOutputs.isEmpty { soundCard(p) }
                 if let battery = controls.battery { batteryCard(p, battery) }
                 bluetoothCard(p)
                 shelfCard(p)
@@ -255,48 +255,122 @@ struct MacControlsSection: View {
 
     // MARK: Volume
 
-    private func volumeCard(_ p: SkinPalette, _ volume: MacVolume) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Volume", palette: p)
-            HStack(spacing: 12) {
-                Button {
-                    Task { await controls.toggleMute() }
-                } label: {
-                    Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 28)
+    /// Where the sound plays, and how loud. The output picker works when the Mac has
+    /// the developer tools or SwitchAudioSource (see `MacCommands.audioOutputs`).
+    private func soundCard(_ p: SkinPalette) -> some View {
+        let volume = controls.volume ?? MacVolume(level: nil, muted: false)
+        let current = controls.currentOutput
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Sound", palette: p)
+            VStack(spacing: 0) {
+                if !controls.audioOutputs.isEmpty {
+                    outputPicker(p, current: current)
+                    Rectangle().fill(p.stroke.opacity(0.5)).frame(height: 1).padding(.leading, 14)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(p.text)
-                .accessibilityLabel(volume.muted ? "Unmute" : "Mute")
 
-                if let level = volume.level {
-                    Slider(value: Binding(get: { Double(level) },
-                                          set: { new in
-                                              let next = Int(new.rounded())
-                                              // A tick at every 10%, like detents on a knob.
-                                              if next / 10 != level / 10 { Haptics.choice() }
-                                              controls.setVolume(next)
-                                          }),
-                           in: 0...100, step: 1)
-                        .tint(p.accent)
-                        .accessibilityLabel("Mac volume")
-                    Text("\(level)%")
-                        .font(p.monoFont)
-                        .foregroundStyle(p.secondary)
-                        .frame(width: 42, alignment: .trailing)
-                        .contentTransition(.numericText())
+                HStack(spacing: 12) {
+                    if let level = volume.level {
+                        Button {
+                            Task { await controls.toggleMute() }
+                        } label: {
+                            Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(p.text)
+                        .accessibilityLabel(volume.muted ? "Unmute" : "Mute")
+
+                        Slider(value: Binding(get: { Double(level) },
+                                              set: { new in
+                                                  let next = Int(new.rounded())
+                                                  // A tick at every 10%, like detents on a knob.
+                                                  if next / 10 != level / 10 { Haptics.choice() }
+                                                  controls.setVolume(next)
+                                              }),
+                               in: 0...100, step: 1)
+                            .tint(p.accent)
+                            .accessibilityLabel("Mac volume")
+                        Text("\(level)%")
+                            .font(p.monoFont)
+                            .foregroundStyle(p.secondary)
+                            .frame(width: 42, alignment: .trailing)
+                            .contentTransition(.numericText())
+                    } else {
+                        Label(noVolumeText(current), systemImage: "speaker.slash")
+                            .font(.footnote)
+                            .foregroundStyle(p.secondary)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .paletteCard(p)
+            .sensoryFeedback(.selection, trigger: volume.muted) { _, _ in Haptics.isEnabled }
+            .animation(Feel.swap, value: volume.level == nil)
+
+            if controls.audioTool == .unavailable && controls.volume?.level == nil {
+                Text("To switch where the sound plays from here, install Xcode's Command Line Tools on the Mac (xcode-select --install) or SwitchAudioSource (brew install switchaudio-osx).")
+                    .font(.caption)
+                    .foregroundStyle(p.secondary)
+            }
+        }
+    }
+
+    private func outputPicker(_ p: SkinPalette, current: AudioOutput?) -> some View {
+        Menu {
+            Picker("Plays on", selection: Binding(get: { current?.id ?? -1 }, set: { id in
+                guard let output = controls.audioOutputs.first(where: { $0.id == id }) else { return }
+                Haptics.choice()
+                Task { await controls.switchOutput(to: output) }
+            })) {
+                ForEach(controls.audioOutputs) { output in
+                    Label(output.hasVolume == false ? "\(output.name) · no volume control" : output.name,
+                          systemImage: symbol(for: output)).tag(output.id)
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: current.map(symbol(for:)) ?? "hifispeaker")
+                    .frame(width: 28)
+                    .foregroundStyle(p.text)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Plays on").font(.caption).foregroundStyle(p.secondary)
+                    Text(current?.name ?? "Choose an output")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(p.text)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if controls.isSwitchingOutput {
+                    ProgressView().controlSize(.small).tint(p.text)
                 } else {
-                    Text("This Mac's sound output can't be set remotely.")
-                        .font(.footnote)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(p.secondary)
                 }
             }
             .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .paletteCard(p)
-            .sensoryFeedback(.selection, trigger: volume.muted) { _, _ in Haptics.isEnabled }
+            .contentShape(Rectangle())
         }
+        .disabled(controls.audioTool == .unavailable || controls.isSwitchingOutput)
+        .accessibilityLabel("Sound plays on \(current?.name ?? "unknown")")
+        .accessibilityHint("Choose where the Mac plays sound")
+    }
+
+    private func noVolumeText(_ current: AudioOutput?) -> String {
+        if let current, current.hasVolume == false {
+            return "\(current.name) has no volume control in macOS (HDMI and DisplayPort outputs don't). Switch where the sound plays to change the volume here."
+        }
+        return "This output's volume can't be set remotely."
+    }
+
+    private func symbol(for output: AudioOutput) -> String {
+        let name = output.name.lowercased()
+        if ["airpods", "headphone", "beats", "buds"].contains(where: name.contains) { return "headphones" }
+        if output.hasVolume == false { return "tv" }
+        if name.contains("speaker") { return "speaker.wave.2" }
+        return "hifispeaker"
     }
 
     // MARK: Battery
