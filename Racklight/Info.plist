@@ -25,6 +25,6 @@
 		<string>_ssh._tcp</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Racklight uses Face ID to unlock the passwords you saved for your computers.</string>
+	<string>Hither uses Face ID to unlock the passwords you saved for your computers.</string>
 </dict>
 </plist>

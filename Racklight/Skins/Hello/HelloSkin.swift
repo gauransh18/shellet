@@ -374,7 +374,7 @@ enum Hello {
         var body: some View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 10) {
-                    Text("Racklight")
+                    Text("Hither")
                         .font(rounded(34, weight: .bold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)

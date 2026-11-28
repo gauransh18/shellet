@@ -341,7 +341,7 @@ struct MacControlsSection: View {
             .animation(Feel.swap, value: volume.level == nil)
 
             if soundNeedsTools {
-                toolsOffer(p, "To choose where the Mac plays sound from here, install Racklight Tools on it.")
+                toolsOffer(p, "To choose where the Mac plays sound from here, install Hither Tools on it.")
             } else if controls.audioTool == .unavailable && controls.volume?.level == nil {
                 Text("To switch where the sound plays from here, install Xcode's Command Line Tools on the Mac (xcode-select --install) or SwitchAudioSource (brew install switchaudio-osx).")
                     .font(.caption)
@@ -377,8 +377,8 @@ struct MacControlsSection: View {
 
             if brightnessNeedsTools || (controls.toolsOutdated && controls.toolsChecked) {
                 toolsOffer(p, controls.toolsOutdated
-                           ? "A newer Racklight Tools comes with this version of Racklight."
-                           : "To set this Mac's built-in display and monitors from here, install Racklight Tools on it.")
+                           ? "A newer Hither Tools comes with this version of Hither."
+                           : "To set this Mac's built-in display and monitors from here, install Hither Tools on it.")
             } else if controls.toolsChecked {
                 toolsFooter(p)
             }
@@ -403,7 +403,7 @@ struct MacControlsSection: View {
             Label(reason, systemImage: "wrench.and.screwdriver")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(p.text)
-            Text("Racklight copies a small tool (\(RacklightTools.archiveSize)) to ~/Library/Application Support/Racklight on the Mac. No admin password, nothing running in the background: it runs only when Racklight asks, and you can remove it here.")
+            Text("Hither copies a small tool (\(RacklightTools.archiveSize)) to ~/Library/Application Support/Hither on the Mac. No admin password, nothing running in the background: it runs only when Hither asks, and you can remove it here.")
                 .font(.caption)
                 .foregroundStyle(p.secondary)
             Button {
@@ -411,7 +411,7 @@ struct MacControlsSection: View {
                 Task { await controls.installTools() }
             } label: {
                 Label(controls.isInstallingTools ? "Installing…"
-                      : controls.toolsVersion == nil ? "Install Racklight Tools" : "Update Racklight Tools",
+                      : controls.toolsVersion == nil ? "Install Hither Tools" : "Update Hither Tools",
                       systemImage: "arrow.down.circle")
                     .labelStyle(WideLabel())
             }
@@ -428,7 +428,7 @@ struct MacControlsSection: View {
     private func toolsFooter(_ p: SkinPalette) -> some View {
         HStack(spacing: 8) {
             if controls.toolsVersion != nil {
-                Label("Using Racklight Tools on this Mac", systemImage: "checkmark.seal")
+                Label("Using Hither Tools on this Mac", systemImage: "checkmark.seal")
                     .font(.caption)
                     .foregroundStyle(p.secondary)
                 Spacer(minLength: 8)
@@ -442,9 +442,9 @@ struct MacControlsSection: View {
                         .frame(width: 32, height: 28)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Racklight Tools options")
+                .accessibilityLabel("Hither Tools options")
             } else {
-                Label("Faster controls with Racklight Tools (\(RacklightTools.archiveSize), removable)", systemImage: "wrench.and.screwdriver")
+                Label("Faster controls with Hither Tools (\(RacklightTools.archiveSize), removable)", systemImage: "wrench.and.screwdriver")
                     .font(.caption)
                     .foregroundStyle(p.secondary)
                 Spacer(minLength: 8)

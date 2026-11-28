@@ -96,7 +96,7 @@ struct AppearanceSettings: View {
                         Haptics.open()
                         showingTutorial = true
                     } label: {
-                        Label("How to use Racklight", systemImage: "questionmark.circle")
+                        Label("How to use Hither", systemImage: "questionmark.circle")
                     }
                 } header: {
                     Text("Help")

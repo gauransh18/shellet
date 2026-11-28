@@ -297,7 +297,7 @@ enum Pop {
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
-                    Text("Racklight")
+                    Text("Hither")
                         .font(rounded(40, weight: .black))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)

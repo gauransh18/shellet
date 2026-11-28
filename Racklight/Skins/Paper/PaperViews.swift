@@ -182,7 +182,7 @@ extension Paper {
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
-                    Text("Racklight")
+                    Text("Hither")
                         .font(.system(size: 40, weight: .semibold, design: .serif))
                         .tracking(-1.2)
                         .foregroundStyle(Theme.ink)

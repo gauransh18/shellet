@@ -194,7 +194,7 @@ extension Console {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Racklight").macro(46)
+                        Text("Hither").macro(46)
                             .foregroundStyle(Theme.phosphor)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
