@@ -349,6 +349,8 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
     @State private var controls: MacControls?
     @State private var showingShelfEditor = false
     @State private var toast: FeelToastMessage?
+    @State private var layout = DashboardLayout.standard
+    @State private var arranging = false
 
     private var isMac: Bool { machine?.kind == .mac }
 
@@ -367,26 +369,15 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                 }
                 .buttonStyle(PaletteTileButtonStyle(palette: p, tint: p.danger))
 
-                if isMac, let controls, controls.phase == .ready {
-                    MacStatsCard(stats: controls.stats, palette: p)
+                // The sections, in this computer's saved order.
+                let visible = layout.visible(isMac: isMac)
+                let firstMacPart = visible.first(where: MacControlsSection.parts.contains)
+                ForEach(visible) { section in
+                    sectionView(section, palette: p, showsStatus: section == firstMacPart)
+                        .transition(.opacity)
                 }
 
-                SessionStatsCard(session: session, palette: p)
-
-                QuickKeys(session: session, palette: p)
-
-                if let machine, isMac, let controls {
-                    if controls.phase == .ready {
-                        KeepAwakeRow(controls: controls, palette: p)
-                    }
-                    MacControlsSection(controls: controls, palette: p,
-                                       showingShelfEditor: $showingShelfEditor,
-                                       onUsername: { name in
-                                           var updated = machine
-                                           updated.username = name
-                                           store.save(updated, password: nil, rememberPassword: true)
-                                       })
-                } else if let machine, !isMac {
+                if let machine, !isMac {
                     Label("Power, volume, battery and app controls work with Macs. This is a \(machine.kind.label) machine.",
                           systemImage: "info.circle")
                         .font(.subheadline)
@@ -396,8 +387,17 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                         .paletteCard(p)
                 }
 
-                SessionOptions(session: session, palette: p)
+                Button {
+                    Haptics.open()
+                    arranging = true
+                } label: {
+                    Label("Arrange Dashboard", systemImage: "arrow.up.arrow.down")
+                        .labelStyle(WideLabel())
+                }
+                .buttonStyle(PaletteTileButtonStyle(palette: p))
+                .accessibilityHint("Reorder or hide sections for this computer")
             }
+            .animation(Feel.panel, value: layout)
             .padding(.horizontal, 16)
             .padding(.top, topInset)
             .padding(.bottom, 32)
@@ -417,6 +417,16 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                     .presentationCornerRadius(skin.sheetCornerRadius)
             }
         }
+        .sheet(isPresented: $arranging) {
+            ArrangeDashboard(layout: $layout, isMac: isMac, machineName: session.machineName)
+                .preferredColorScheme(skin.colorScheme)
+                .tint(skin.tint)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(skin.sheetCornerRadius)
+        }
+        .onAppear { layout = DashboardLayoutStore.load(machine?.id) }
+        .onChange(of: layout) { _, new in DashboardLayoutStore.save(new, for: machine?.id) }
         .feelToast($toast)
         .onChange(of: controls?.notice) { _, notice in
             guard let notice else { return }
@@ -447,6 +457,34 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
             }
         }
         .onDisappear { controls?.disconnect() }
+    }
+
+    @ViewBuilder
+    private func sectionView(_ section: DashboardSection, palette p: SkinPalette, showsStatus: Bool) -> some View {
+        switch section {
+        case .macStats:
+            if let controls, controls.phase == .ready { MacStatsCard(stats: controls.stats, palette: p) }
+        case .connection:
+            SessionStatsCard(session: session, palette: p)
+        case .quickKeys:
+            QuickKeys(session: session, palette: p)
+        case .keepAwake:
+            if let controls, controls.phase == .ready { KeepAwakeRow(controls: controls, palette: p) }
+        case .options:
+            SessionOptions(session: session, palette: p)
+        case .power, .sound, .brightness, .battery, .bluetooth, .appShelf:
+            if let machine, let controls {
+                MacControlsSection(controls: controls, palette: p,
+                                   showingShelfEditor: $showingShelfEditor,
+                                   onUsername: { name in
+                                       var updated = machine
+                                       updated.username = name
+                                       store.save(updated, password: nil, rememberPassword: true)
+                                   },
+                                   parts: [section],
+                                   showsStatus: showsStatus)
+            }
+        }
     }
 
     private func header(_ p: SkinPalette) -> some View {
@@ -480,6 +518,72 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
         if let version = controls?.system.macOSVersion { parts.append("macOS \(version)") }
         if let uptime = controls?.system.uptime { parts.append("up \(uptime)") }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Arrange
+
+/// Reorder and hide the Dashboard's sections, saved for this computer.
+private struct ArrangeDashboard: View {
+    @Binding var layout: DashboardLayout
+    let isMac: Bool
+    let machineName: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    /// Sections that apply to this computer, in the saved order.
+    private var rows: [DashboardSection] {
+        layout.order.filter { isMac || !$0.isMacOnly }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(rows) { section in
+                        Toggle(isOn: Binding(get: { !layout.hidden.contains(section) }, set: { shown in
+                            Haptics.choice()
+                            if shown { layout.hidden.remove(section) } else { layout.hidden.insert(section) }
+                        })) {
+                            Label(section.title, systemImage: section.symbol)
+                                .foregroundStyle(layout.hidden.contains(section) ? .secondary : .primary)
+                        }
+                    }
+                    .onMove(perform: move)
+                } footer: {
+                    Text("Drag to reorder; switch off what you don't use. Saved for \(machineName) on this iPhone.")
+                }
+
+                Section {
+                    Button("Reset to default", role: .destructive) {
+                        Haptics.choice()
+                        layout = .standard
+                    }
+                    .disabled(layout == .standard)
+                }
+            }
+            // Always in edit mode, so the drag handles are there straight away.
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Arrange Dashboard")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    /// Moves within the rows shown here, keeping sections that don't apply to this
+    /// computer where they were in the full order.
+    private func move(from source: IndexSet, to destination: Int) {
+        var shown = rows
+        shown.move(fromOffsets: source, toOffset: destination)
+        var iterator = shown.makeIterator()
+        layout.order = layout.order.map { section in
+            (isMac || !section.isMacOnly) ? (iterator.next() ?? section) : section
+        }
+        Haptics.choice()
     }
 }
 
@@ -695,13 +799,13 @@ private struct SessionOptions: View {
                         }
                     }
                 }
-                pickerRow("On the Screen page", symbol: screenInput.symbol) {
-                    Picker("On the Screen page", selection: Binding(get: { screenInput }, set: { new in
+                pickerRow("Screen page", symbol: screenInput.symbol) {
+                    Picker("Screen page", selection: Binding(get: { screenInput }, set: { new in
                         Haptics.choice()
                         screenInput = new
                     })) {
-                        Text("Touch the screen").tag(InputMode.touch)
-                        Text("Trackpad on the screen").tag(InputMode.trackpad)
+                        Text("Touch").tag(InputMode.touch)
+                        Text("Trackpad").tag(InputMode.trackpad)
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {

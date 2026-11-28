@@ -37,9 +37,11 @@ struct MachinePanel: View {
                     primaryActions(p)
 
                     if machine.kind == .mac {
+                        // Same order and hidden parts as this Mac's Dashboard.
                         MacControlsSection(controls: controls, palette: p,
                                            showingShelfEditor: $showingShelfEditor,
-                                           onUsername: onUsername)
+                                           onUsername: onUsername,
+                                           parts: DashboardLayoutStore.load(machine.id).visible(isMac: true))
                     } else {
                         note(p, symbol: "info.circle",
                              text: "Power, volume, battery and app controls work with Macs. For \(machine.kind.label), connect to use its screen or the trackpad.")
@@ -175,16 +177,25 @@ private struct StackedLabel: LabelStyle {
 /// Power, volume, battery, Bluetooth and the App Shelf for one Mac. Used by the
 /// panel and by the session's Controls page.
 struct MacControlsSection: View {
+    /// The parts this section draws, in order (only the Remote Login ones apply).
+    static let parts: [DashboardSection] = [.power, .sound, .brightness, .battery, .bluetooth, .appShelf]
+
     let controls: MacControls
     let palette: SkinPalette
     @Binding var showingShelfEditor: Bool
     let onUsername: (String) -> Void
+    var parts: [DashboardSection] = MacControlsSection.parts
+    /// Whether this one shows sign-in / connecting while Remote Login isn't ready.
+    /// When the parts are spread around the Dashboard, only the first one does.
+    var showsStatus = true
 
     @State private var pendingPower: MacPowerAction?
 
     var body: some View {
         let p = palette
         switch controls.phase {
+        case .idle where !showsStatus, .connecting where !showsStatus, .failed where !showsStatus:
+            EmptyView()
         case .idle:
             ControlsSignIn(controls: controls, palette: p, onUsername: onUsername)
         case .connecting:
@@ -206,12 +217,20 @@ struct MacControlsSection: View {
             .paletteCard(p)
         case .ready:
             VStack(alignment: .leading, spacing: 18) {
-                power(p)
-                if controls.volume != nil || !controls.audioOutputs.isEmpty { soundCard(p) }
-                if !controls.displays.isEmpty || !controls.brightnessAvailable { brightnessCard(p) }
-                if let battery = controls.battery { batteryCard(p, battery) }
-                bluetoothCard(p)
-                shelfCard(p)
+                ForEach(parts.filter(Self.parts.contains)) { part in
+                    switch part {
+                    case .power: power(p)
+                    case .sound:
+                        if controls.volume != nil || !controls.audioOutputs.isEmpty { soundCard(p) }
+                    case .brightness:
+                        if !controls.displays.isEmpty || !controls.brightnessAvailable { brightnessCard(p) }
+                    case .battery:
+                        if let battery = controls.battery { batteryCard(p, battery) }
+                    case .bluetooth: bluetoothCard(p)
+                    case .appShelf: shelfCard(p)
+                    default: EmptyView()
+                    }
+                }
             }
         }
     }

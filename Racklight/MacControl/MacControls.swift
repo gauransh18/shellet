@@ -248,6 +248,7 @@ final class MacControls {
     static func forget(_ id: UUID) {
         UserDefaults.standard.removeObject(forKey: shelfKey(id))
         SSHMacLink.forgetHostKey(for: id)
+        DashboardLayoutStore.forget(id)
     }
 }
 
