@@ -11,8 +11,12 @@ final class MachineStore {
         case offline
     }
 
+    /// Which address answered last time: the home one, or the away (Tailscale) one.
+    enum Route: Equatable { case home, away }
+
     private(set) var machines: [Machine] = []
     private(set) var status: [Machine.ID: Status] = [:]
+    private(set) var routes: [Machine.ID: Route] = [:]
     private(set) var isChecking = false
 
     @ObservationIgnored private let fileURL: URL
@@ -43,6 +47,7 @@ final class MachineStore {
     func delete(_ machine: Machine) {
         machines.removeAll { $0.id == machine.id }
         status[machine.id] = nil
+        routes[machine.id] = nil
         CredentialVault.delete(for: machine.id)
         // Its pinned apps and saved SSH host key go with it, so re-adding starts fresh.
         MacControls.forget(machine.id)
@@ -57,6 +62,27 @@ final class MachineStore {
 
     func status(for machine: Machine) -> Status {
         status[machine.id] ?? .unknown
+    }
+
+    func route(for machine: Machine) -> Route? {
+        routes[machine.id]
+    }
+
+    /// The machine for showing: flagged when it's being reached on its away address.
+    /// Its `host` is untouched, so it's safe to edit and save.
+    func marked(_ machine: Machine) -> Machine {
+        var shown = machine
+        shown.isAway = routes[machine.id] == .away && machine.hasAwayHost
+        return shown
+    }
+
+    /// The machine as it should be dialled right now: with its away address in
+    /// `host` when only that one answered. Never save the result; it's for connecting.
+    func routed(_ machine: Machine) -> Machine {
+        guard routes[machine.id] == .away, let away = machine.awayHost, !away.isEmpty else { return machine }
+        var target = machine
+        target.host = away
+        return target
     }
 
     // MARK: Online status
@@ -87,9 +113,59 @@ final class MachineStore {
         isChecking = false
     }
 
-    private func check(_ machine: Machine) async {
-        let latency = await ReachabilityProbe.tcp(host: machine.host, port: machine.port)
-        status[machine.id] = latency.map { .online(latencyMs: $0) } ?? .offline
+    /// Tries the home address and, if there is one, the away address together.
+    /// Home wins when both answer: on the same network it's the direct path.
+    func check(_ machine: Machine) async {
+        if let (route, latency) = await Self.reach(machine) {
+            status[machine.id] = .online(latencyMs: latency)
+            routes[machine.id] = route
+        } else {
+            status[machine.id] = .offline
+            routes[machine.id] = nil
+        }
+    }
+
+    /// Which address answers, and how fast. Returns as soon as home answers; if
+    /// only the away one has, gives home a moment more, then settles for away.
+    private nonisolated static func reach(_ machine: Machine) async -> (Route, Double)? {
+        enum Event { case home(Double?), away(Double?), settle }
+        let away = machine.hasAwayHost ? machine.awayHost ?? "" : nil
+        return await withTaskGroup(of: Event.self) { group in
+            group.addTask { .home(await ReachabilityProbe.tcp(host: machine.host, port: machine.port)) }
+            if let away {
+                group.addTask { .away(await ReachabilityProbe.tcp(host: away, port: machine.port)) }
+            }
+            var awayLatency: Double?
+            var homeDone = false
+            while let event = await group.next() {
+                switch event {
+                case .home(let latency?):
+                    group.cancelAll()
+                    return (.home, latency)
+                case .home(nil):
+                    homeDone = true
+                    if let awayLatency {
+                        group.cancelAll()
+                        return (.away, awayLatency)
+                    }
+                case .away(let latency):
+                    awayLatency = latency
+                    guard latency != nil else { break }
+                    if homeDone {
+                        group.cancelAll()
+                        return (.away, latency!)
+                    }
+                    group.addTask {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        return .settle
+                    }
+                case .settle:
+                    group.cancelAll()
+                    return awayLatency.map { (.away, $0) }
+                }
+            }
+            return nil
+        }
     }
 
     // MARK: Persistence

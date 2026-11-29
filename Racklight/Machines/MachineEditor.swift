@@ -22,9 +22,14 @@ struct MachineEditor: View {
     @State private var portText: String
     @State private var password = ""
     @State private var remember = true
+    @State private var finding = false
+    @State private var findFailed = false
     @FocusState private var focus: Field?
 
-    private enum Field { case name, host, username, password }
+    private enum Field { case name, host, away, username, password }
+
+    /// Read once: whether the Tailscale app's VPN is on on this device.
+    private let tailscaleOn = Tailscale.isOn
 
     init(request: EditorRequest, hasSavedPassword: Bool,
          onDone: @escaping (Machine, String, Bool, Bool) -> Void) {
@@ -69,6 +74,8 @@ struct MachineEditor: View {
                     // Console draws bare rows: grouped forms round their sections, and that
                     // look has no rounded corners.
                     .listRowBackground(skin.editorRowBackground)
+
+                    awaySection
                 }
 
                 Section {
@@ -136,6 +143,64 @@ struct MachineEditor: View {
         }
     }
 
+    /// A second address for when the first doesn't answer, e.g. through Tailscale.
+    private var awaySection: some View {
+        Section {
+            TextField("Tailscale name or 100.x address", text: awayText)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focus, equals: .away)
+            if tailscaleOn, !draft.hasAwayHost {
+                Button {
+                    Task { await findOnTailscale() }
+                } label: {
+                    HStack {
+                        Label("Find it on Tailscale", systemImage: "magnifyingglass")
+                        if finding {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(finding || (draft.host.isEmpty && draft.name.isEmpty))
+            }
+        } header: {
+            skin.editorHeader("Away from home")
+        } footer: {
+            Text(awayFooter)
+        }
+        .listRowBackground(skin.editorRowBackground)
+    }
+
+    private var awayText: Binding<String> {
+        Binding(get: { draft.awayHost ?? "" },
+                set: { draft.awayHost = $0; findFailed = false })
+    }
+
+    private var awayFooter: String {
+        if findFailed {
+            return "Couldn't find it. Open Tailscale on the Mac and copy its address, or check the Mac is signed in to the same Tailscale account."
+        }
+        if tailscaleOn {
+            return "Tailscale is on. When the address above doesn't answer, Hither uses this one, so you can reach the Mac from anywhere."
+        }
+        return "To reach this computer from anywhere, install Tailscale on it and on this iPhone, and sign both in to the same account. Then add its Tailscale address here."
+    }
+
+    private func findOnTailscale() async {
+        finding = true
+        findFailed = false
+        let found = await Tailscale.find(draft)
+        finding = false
+        if let found {
+            Haptics.choice()
+            draft.awayHost = found
+        } else {
+            findFailed = true
+        }
+    }
+
     private var title: String {
         switch request.mode {
         case .add: "Add computer"
@@ -157,6 +222,8 @@ struct MachineEditor: View {
         machine.host = machine.host.trimmingCharacters(in: .whitespaces)
         machine.name = machine.name.trimmingCharacters(in: .whitespaces)
         if machine.name.isEmpty { machine.name = machine.host }
+        let away = machine.awayHost?.trimmingCharacters(in: .whitespaces) ?? ""
+        machine.awayHost = away.isEmpty ? nil : away
         machine.port = port ?? 5900
         onDone(machine, password, remember, connect)
         dismiss()

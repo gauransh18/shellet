@@ -9,23 +9,52 @@ enum ReachabilityProbe {
     static func tcp(host: String, port: UInt16, timeout: TimeInterval = 2.5) async -> Double? {
         guard let nwPort = NWEndpoint.Port(rawValue: port), !host.isEmpty else { return nil }
         let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
-        return await withCheckedContinuation { continuation in
-            let once = Once(continuation: continuation, connection: connection)
-            let start = CACurrentMediaTime()
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    once.finish((CACurrentMediaTime() - start) * 1000)
-                case .waiting, .failed, .cancelled:
+        let box = OnceBox()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let once = Once(continuation: continuation, connection: connection)
+                box.set(once)
+                let start = CACurrentMediaTime()
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        once.finish((CACurrentMediaTime() - start) * 1000)
+                    case .waiting, .failed, .cancelled:
+                        once.finish(nil)
+                    default:
+                        break
+                    }
+                }
+                connection.start(queue: .global(qos: .utility))
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
                     once.finish(nil)
-                default:
-                    break
                 }
             }
-            connection.start(queue: .global(qos: .utility))
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
-                once.finish(nil)
+        } onCancel: {
+            box.cancel()
+        }
+    }
+
+    /// Lets cancellation reach the probe, even if it comes before the probe starts.
+    private final class OnceBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var once: Once?
+        private var cancelled = false
+
+        func set(_ once: Once) {
+            let cancelNow: Bool = lock.withLock {
+                self.once = once
+                return cancelled
             }
+            if cancelNow { once.finish(nil) }
+        }
+
+        func cancel() {
+            let once: Once? = lock.withLock {
+                cancelled = true
+                return self.once
+            }
+            once?.finish(nil)
         }
     }
 

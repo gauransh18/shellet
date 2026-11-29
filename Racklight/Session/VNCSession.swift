@@ -66,6 +66,10 @@ final class VNCSession {
     @ObservationIgnored private var connection: VNCConnection?
     @ObservationIgnored private var bridge: DelegateBridge?
     @ObservationIgnored private var connectStartedAt: CFTimeInterval = 0
+    /// Gives up on a connection that never gets going (an address that doesn't
+    /// route, a network that changed mid-dial), so it can't hang forever.
+    @ObservationIgnored private var connectWatchdog: Task<Void, Never>?
+    @ObservationIgnored private var timedOut = false
     @ObservationIgnored private var sawFirstFrame = false
     @ObservationIgnored private var pendingInputAt: CFTimeInterval?
     @ObservationIgnored private var pressedButtons = Set<Int>()
@@ -78,10 +82,12 @@ final class VNCSession {
     @ObservationIgnored private var displayScan: Task<Void, Never>?
     /// Account for Remote Login during this session (Controls page). Memory only,
     /// cleared when the session ends.
-    @ObservationIgnored private(set) var controlCredentials: (username: String, password: String)?
+    /// Remote Login for this session's Mac: the address the screen was reached on
+    /// (home or Tailscale) and the account.
+    @ObservationIgnored private(set) var controlCredentials: (host: String, username: String, password: String)?
 
-    func setControlCredentials(username: String, password: String) {
-        controlCredentials = (username, password)
+    func setControlCredentials(host: String, username: String, password: String) {
+        controlCredentials = (host, username, password)
     }
 
     /// The Mac's saved display arrangements, read over Remote Login, if available.
@@ -140,6 +146,25 @@ final class VNCSession {
         renderer.start()
 
         connection.connect()
+
+        timedOut = false
+        connectWatchdog?.cancel()
+        connectWatchdog = Task { [weak self, weak connection] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled, let self, let connection, self.connection === connection,
+                  self.phase == .connecting else { return }
+            self.timedOut = true
+            connection.disconnect()
+            // If the library is stuck before it has a socket, it may never report back.
+            try? await Task.sleep(for: .seconds(3))
+            if self.connection === connection, self.phase == .connecting {
+                self.tearDown(message: self.timeoutMessage)
+            }
+        }
+    }
+
+    private var timeoutMessage: String {
+        "Couldn't reach \(machineName). Check it's awake, and if you're away from home, that Tailscale is on on this iPhone and the Mac."
     }
 
     /// Reads the Mac's display arrangement over Remote Login (same account as the
@@ -183,27 +208,35 @@ final class VNCSession {
         case .connecting:
             phase = .connecting
         case .connected:
+            connectWatchdog?.cancel()
             phase = .connected
             stats.connectMs = (CACurrentMediaTime() - connectStartedAt) * 1000
         case .disconnecting:
             break
         case .disconnected:
-            let message = state.error.flatMap(userMessage(for:))
-            connection?.delegate = nil
-            connection = nil
-            bridge = nil
-            displayScan?.cancel()
-            arrangementFetch?.cancel()
-            framebuffer = nil
-            controlCredentials = nil
-            typingFocus = nil
-            heldModifiers = [:]
-            renderer.reset()
-            stats.stop()
-            phase = .disconnected(message)
+            let message = timedOut ? timeoutMessage : state.error.flatMap(userMessage(for:))
+            tearDown(message: message)
         @unknown default:
             break
         }
+    }
+
+    /// Ends the session and shows `message` (nil for a normal disconnect).
+    private func tearDown(message: String?) {
+        connectWatchdog?.cancel()
+        timedOut = false
+        connection?.delegate = nil
+        connection = nil
+        bridge = nil
+        displayScan?.cancel()
+        arrangementFetch?.cancel()
+        framebuffer = nil
+        controlCredentials = nil
+        typingFocus = nil
+        heldModifiers = [:]
+        renderer.reset()
+        stats.stop()
+        phase = .disconnected(message)
     }
 
     /// Plain-language error for the connect screen; nil for a normal disconnect.

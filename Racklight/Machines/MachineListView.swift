@@ -40,7 +40,9 @@ struct MachineListView: View {
             .presentationCornerRadius(skin.sheetCornerRadius)
         }
         .sheet(item: $panelMachine) { machine in
-            MachinePanel(machine: machine,
+            // Controls dial the same address the status check found; the username
+            // callback below still saves onto the stored machine.
+            MachinePanel(machine: store.routed(machine),
                          status: store.status(for: machine),
                          connect: { openRemote(machine) },
                          onUsername: { name in
@@ -78,7 +80,7 @@ struct MachineListView: View {
     }
 
     private var model: HomeModel {
-        HomeModel(machines: store.machines,
+        HomeModel(machines: store.machines.map(store.marked),
                   status: { store.status(for: $0) },
                   nearby: nearby,
                   isBrowsing: browser.isBrowsing,
@@ -139,11 +141,11 @@ struct MachineListView: View {
         case .add, .edit:
             store.save(machine, password: password, rememberPassword: remember)
             if connectNow {
-                start(machine, password: password.isEmpty ? nil : password)
+                Task { await start(machine, password: password.isEmpty ? nil : password) }
             }
         case .signIn:
             store.save(machine, password: password, rememberPassword: remember)
-            start(machine, password: password)
+            Task { await start(machine, password: password) }
         }
     }
 
@@ -154,21 +156,29 @@ struct MachineListView: View {
             guard let password = await CredentialVault.password(for: machine.id, machineName: machine.name) else {
                 return // Face ID cancelled
             }
-            start(machine, password: password)
+            await start(machine, password: password)
         } else {
             editor = EditorRequest(mode: .signIn, machine: machine)
         }
     }
 
-    private func start(_ machine: Machine, password: String?) {
-        var target = machine
-        // Prefer the address Bonjour just found, in case DHCP gave the machine a new one.
-        if let name = machine.bonjourName,
+    private func start(_ machine: Machine, password: String?) async {
+        guard connectingID == nil else { return }
+        connectingID = machine.id
+        // The network may have changed since the last check (Wi-Fi off, left home):
+        // find out which address answers right now before dialling.
+        if machine.hasAwayHost {
+            await store.check(machine)
+        }
+        // The away (Tailscale) address when only that one answered.
+        var target = store.routed(machine)
+        // At home, prefer the address Bonjour just found, in case DHCP gave the machine
+        // a new one. Not when away: Bonjour can still list a Mac from the Wi-Fi it left.
+        if store.route(for: machine) != .away, let name = machine.bonjourName,
            let live = browser.services.first(where: { $0.name == name && $0.isResolved }) {
             target.host = live.host ?? target.host
             target.port = live.port ?? target.port
         }
-        connectingID = machine.id
         session.connect(ConnectionConfig(host: target.host,
                                          port: target.port,
                                          username: target.username,
@@ -178,7 +188,7 @@ struct MachineListView: View {
         // Macs: the session's Controls page and the display layout both use
         // Remote Login with the same account. Kept in memory for this session only.
         if machine.kind == .mac, let password {
-            session.setControlCredentials(username: target.username, password: password)
+            session.setControlCredentials(host: target.host, username: target.username, password: password)
             session.fetchDisplayArrangement(host: target.host, username: target.username,
                                             password: password, machineID: machine.id)
         }

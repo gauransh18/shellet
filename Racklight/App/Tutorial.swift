@@ -330,6 +330,8 @@ struct TutorialView: View {
                 .padding(16)
                 .paletteCard(p)
             }
+            keyRow("globe", "Away from home",
+                   "Install Tailscale on the Mac and this iPhone, then add the Mac's Tailscale address when you edit it.", p)
             if mode == .revisit {
                 support("You can open this again any time from Config.", p, small: true)
             }

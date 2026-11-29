@@ -28,13 +28,28 @@ struct Machine: Identifiable, Codable, Hashable {
     var model: String?
     /// Bonjour service name, used to find the machine's current address on the LAN.
     var bonjourName: String?
+    /// Where to reach it away from home, e.g. its Tailscale name or 100.x address.
+    /// Used only when `host` doesn't answer.
+    var awayHost: String?
     var lastConnected: Date?
+
+    /// Set on the home screen's copy when only the away address answered, so the
+    /// card shows the address in use. Never saved.
+    var isAway = false
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, host, port, username, kind, model, bonjourName, awayHost, lastConnected
+    }
+
+    var hasAwayHost: Bool { !(awayHost ?? "").isEmpty }
 
     var address: String { port == 5900 ? host : "\(host):\(port)" }
 
-    /// Address for display: drops the `.local` suffix Bonjour names carry.
+    /// Address for display: drops the `.local` suffix Bonjour names carry. Shows the
+    /// away address while that's the one answering.
     var displayAddress: String {
-        let shortHost = host.hasSuffix(".local") ? String(host.dropLast(6)) : host
+        let shown = isAway ? (awayHost ?? host) : host
+        let shortHost = shown.hasSuffix(".local") ? String(shown.dropLast(6)) : shown
         return port == 5900 ? shortHost : "\(shortHost):\(port)"
     }
 

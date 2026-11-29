@@ -593,7 +593,9 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
         }
         .task {
             // Connect Remote Login once, in the background, with the session's account.
-            guard controls == nil, let machine, machine.kind == .mac else { return }
+            guard controls == nil, var machine, machine.kind == .mac else { return }
+            // Same address the screen came in on, so controls work over Tailscale too.
+            if let host = session.controlCredentials?.host { machine.host = host }
             let made = MacControls(machine: machine)
             controls = made
             #if DEBUG
