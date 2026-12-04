@@ -6,3 +6,14 @@ xcuserdata/
 .swiftpm/
 spike.local.env
 .feel/
+
+# Private working material: research, promo cuts, design-tool state.
+# The mascot's source art is in art/mascot/ (see TRADEMARKS.md).
+promo/
+reports/
+research_notes/
+brag-output/
+.impeccable/
+
+# Private planning notes (names the developer's own machines).
+PLAN.md
