@@ -116,6 +116,13 @@ final class MachineStore {
     /// Tries the home address and, if there is one, the away address together.
     /// Home wins when both answer: on the same network it's the direct path.
     func check(_ machine: Machine) async {
+        #if DEBUG
+        if DemoMode.isOn {
+            status[machine.id] = DemoMode.status(for: machine)
+            routes[machine.id] = .home
+            return
+        }
+        #endif
         if let (route, latency) = await Self.reach(machine) {
             status[machine.id] = .online(latencyMs: latency)
             routes[machine.id] = route
@@ -171,12 +178,21 @@ final class MachineStore {
     // MARK: Persistence
 
     private func load() {
+        #if DEBUG
+        if DemoMode.isOn {
+            machines = DemoMode.machines
+            return
+        }
+        #endif
         guard let data = try? Data(contentsOf: fileURL),
               let decoded = try? JSONDecoder().decode([Machine].self, from: data) else { return }
         machines = decoded
     }
 
     private func persist() {
+        #if DEBUG
+        if DemoMode.isOn { return }
+        #endif
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)

@@ -36,6 +36,10 @@ final class BonjourBrowser {
 
     func start() {
         guard screenBrowser == nil else { return }
+        #if DEBUG
+        // Demo mode: no real computers on screen, so nothing is looked for.
+        if DemoMode.isOn { return }
+        #endif
         isBrowsing = true
         failure = nil
 
