@@ -374,6 +374,7 @@ enum Hello {
         var body: some View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 10) {
+                    Mascot(pose: .hello, size: 42, arrives: false)
                     Text("Hither")
                         .font(rounded(34, weight: .bold))
                         .foregroundStyle(Theme.ink)
@@ -465,7 +466,7 @@ enum Hello {
 
         var body: some View {
             HStack(alignment: .top, spacing: 12) {
-                Circle().fill(Theme.red).frame(width: 8, height: 8).padding(.top, 7)
+                Mascot(pose: .worried, size: 44, arrives: false)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Couldn't connect").font(rounded(16)).foregroundStyle(Theme.ink)
                     Text(message).font(rounded(14, weight: .regular)).foregroundStyle(Theme.muted)
@@ -486,8 +487,7 @@ enum Hello {
 
         var body: some View {
             VStack(spacing: 16) {
-                Face(mood: isBrowsing ? .looking : .curious, shell: .desktop, size: 96)
-                    .padding(.bottom, 6)
+                Mascot(pose: .wave, size: 150)
                 Text("No one here yet")
                     .font(rounded(24, weight: .bold))
                     .foregroundStyle(Theme.ink)
@@ -532,7 +532,7 @@ enum Hello {
 
         var body: some View {
             VStack(spacing: 14) {
-                Face(mood: .excited, size: 72)
+                MascotScuttle(size: 72)
                 VStack(spacing: 2) {
                     Text("Saying hello to").font(rounded(14, weight: .medium)).foregroundStyle(Theme.muted)
                     Text(name).font(rounded(22, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)

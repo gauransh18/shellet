@@ -192,7 +192,8 @@ extension Console {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 10) {
+                    Mascot(pose: .hello, size: 54, arrives: false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Hither").macro(46)
                             .foregroundStyle(Theme.phosphor)
@@ -320,12 +321,15 @@ extension Console {
                         .foregroundStyle(Theme.hazard)
                         .accessibilityLabel("Dismiss")
                 }
-                // Sentence case on purpose: a whole paragraph in uppercase mono is hard to read.
-                Text(message)
-                    .font(.footnote)
-                    .lineSpacing(2)
-                    .foregroundStyle(Theme.phosphor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .top, spacing: 10) {
+                    Mascot(pose: .worried, size: 40, arrives: false)
+                    // Sentence case on purpose: a whole paragraph in uppercase mono is hard to read.
+                    Text(message)
+                        .font(.footnote)
+                        .lineSpacing(2)
+                        .foregroundStyle(Theme.phosphor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(12)
             .background(Theme.hazard.opacity(0.08))
@@ -353,7 +357,7 @@ extension Console {
                 .accessibilityLabel("No computers yet")
 
                 HStack(alignment: .top, spacing: 16) {
-                    Reticle(size: 120)
+                    Mascot(pose: .wave, size: 120)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 6) {
                             BlinkCursor(color: Theme.hazard)
@@ -424,6 +428,7 @@ extension Console {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
+                MascotScuttle(size: 64)
                 HStack(spacing: 6) {
                     BlinkCursor()
                     Text("Establishing link").telemetry(.caption2, weight: .bold)

@@ -263,6 +263,7 @@ extension Neon {
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
+                    Mascot(pose: .hello, size: 44, arrives: false)
                     Text("Hither")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .tracking(-0.8)
@@ -382,10 +383,7 @@ extension Neon {
 
         var body: some View {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "bolt.horizontal.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(Theme.alert)
-                    .glow(Theme.alert, radius: 6)
+                Mascot(pose: .worried, size: 44, arrives: false)
                 Text(message)
                     .font(.subheadline)
                     .foregroundStyle(.white)
@@ -409,8 +407,7 @@ extension Neon {
 
         var body: some View {
             VStack(spacing: 16) {
-                RadarScope(size: 170)
-                    .padding(.bottom, 6)
+                Mascot(pose: .wave, size: 150)
                 Text("Scanning for computers")
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .foregroundStyle(.white)
@@ -479,7 +476,7 @@ extension Neon {
 
         var body: some View {
             VStack(spacing: 14) {
-                RadarPulse(size: 54)
+                MascotScuttle(size: 72)
                 VStack(spacing: 4) {
                     // Lowercase mono, the same voice as the tiles' "offline" and "12 ms".
                     Text("connecting…")

@@ -357,7 +357,8 @@ enum Modular {
         var body: some View {
             Faceplate {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Mascot(pose: .hello, size: 44, arrives: false)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Hither").font(silkscreen(30, weight: .black)).textCase(.uppercase)
                                 .foregroundStyle(Theme.ink)
@@ -498,7 +499,7 @@ enum Modular {
 
         var body: some View {
             HStack(alignment: .top, spacing: 10) {
-                LED(color: Theme.ledRed, size: 10).padding(.top, 3)
+                Mascot(pose: .worried, size: 40, arrives: false)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Fault").font(silkscreen(13)).tracking(2).textCase(.uppercase)
                         .foregroundStyle(Theme.ledRed)
@@ -524,7 +525,7 @@ enum Modular {
             VStack(spacing: 18) {
                 Faceplate {
                     VStack(spacing: 12) {
-                        Gauge(fraction: nil, width: 120, searching: isBrowsing)
+                        Mascot(pose: .wave, size: 120)
                         Text("Blank panel").font(silkscreen(18, weight: .black)).tracking(2).textCase(.uppercase)
                             .foregroundStyle(Theme.ink)
                         Text(isBrowsing ? "Scanning for modules" : "No modules installed")
@@ -584,7 +585,7 @@ enum Modular {
         var body: some View {
             Faceplate {
                 VStack(spacing: 10) {
-                    Gauge(fraction: nil, width: 110, searching: true)
+                    MascotScuttle(size: 72)
                     HStack(spacing: 6) {
                         LED(color: Theme.amber)
                         Text("Patching").font(silkscreen(11, weight: .bold)).tracking(1.5).textCase(.uppercase)

@@ -175,8 +175,8 @@ struct TutorialView: View {
     private func welcome(_ p: SkinPalette) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 18) {
-                Image(systemName: "iphone")
-                    .font(.system(size: 54, weight: .light))
+                // The crab says hi to the Mac across the room.
+                Mascot(pose: .wave, size: 112, arrives: false)
                     .offset(x: arrived || reduceMotion ? 0 : -24)
                 Image(systemName: "wave.3.right")
                     .font(.system(size: 28, weight: .semibold))
@@ -307,6 +307,10 @@ struct TutorialView: View {
 
     private func ready(_ p: SkinPalette) -> some View {
         VStack(alignment: .leading, spacing: 18) {
+            // Found a Mac: the crab's screen is on. None yet: it's dozing until one shows up.
+            Mascot(pose: scanner.screenSharing.isEmpty ? .sleep : .hello, size: 110)
+                .frame(maxWidth: .infinity)
+                .animation(Feel.swap, value: scanner.screenSharing.isEmpty)
             if scanner.screenSharing.isEmpty {
                 title("Let's find your Mac", p)
                 support("Check that Screen Sharing is on and your iPhone is on the same Wi-Fi as the Mac. You can also add a Mac by its address.", p)

@@ -182,6 +182,7 @@ extension Paper {
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
+                    Mascot(pose: .hello, size: 46, arrives: false)
                     Text("Hither")
                         .font(.system(size: 40, weight: .semibold, design: .serif))
                         .tracking(-1.2)
@@ -289,9 +290,7 @@ extension Paper {
 
         var body: some View {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.red.text)
+                Mascot(pose: .worried, size: 40, arrives: false)
                 Text(message)
                     .font(.subheadline)
                     .lineSpacing(3)
@@ -316,8 +315,7 @@ extension Paper {
 
         var body: some View {
             VStack(spacing: 18) {
-                RadarScope(size: 160)
-                    .padding(.bottom, 8)
+                Mascot(pose: .wave, size: 150)
                 Text("Looking for computers")
                     .font(.editorial(.title2))
                     .tracking(-0.4)
@@ -383,7 +381,7 @@ extension Paper {
 
         var body: some View {
             VStack(spacing: 14) {
-                PulseDot(size: 36)
+                MascotScuttle(size: 68)
                 VStack(spacing: 4) {
                     Text("connecting…")
                         .font(.meta(.caption))

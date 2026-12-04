@@ -297,6 +297,7 @@ enum Pop {
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
+                    Mascot(pose: .hello, size: 48, arrives: false)
                     Text("Hither")
                         .font(rounded(40, weight: .black))
                         .foregroundStyle(Theme.ink)
@@ -417,6 +418,7 @@ enum Pop {
 
         var body: some View {
             HStack(alignment: .top, spacing: 10) {
+                Mascot(pose: .worried, size: 44, arrives: false)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Couldn't connect").font(rounded(17, weight: .black)).foregroundStyle(Theme.ink)
                     Text(message).font(rounded(14, weight: .semibold)).foregroundStyle(Theme.ink.opacity(0.8))
@@ -437,14 +439,7 @@ enum Pop {
 
         var body: some View {
             VStack(spacing: 18) {
-                Image(systemName: "server.rack")
-                    .font(.system(size: 50, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 130, height: 130)
-                    .modifier(Chunky(fill: Theme.lemon, radius: 65, shadow: 7))
-                    .rotationEffect(.degrees(-6))
-                    .padding(.bottom, 4)
-                    .accessibilityHidden(true)
+                Mascot(pose: .wave, size: 150)
                 Text("No computers yet")
                     .font(rounded(26, weight: .black))
                     .foregroundStyle(Theme.ink)
@@ -500,7 +495,7 @@ enum Pop {
 
         var body: some View {
             VStack(spacing: 14) {
-                HoppingDots()
+                MascotScuttle(size: 72)
                 VStack(spacing: 2) {
                     Text("Connecting to").font(rounded(14, weight: .bold)).foregroundStyle(Theme.muted)
                     Text(name).font(rounded(24, weight: .black)).foregroundStyle(Theme.ink).lineLimit(1)

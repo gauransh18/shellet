@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "mascot-wave-body.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

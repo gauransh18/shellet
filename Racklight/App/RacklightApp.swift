@@ -26,8 +26,19 @@ struct RootView: View {
     @AppStorage(Skin.storageKey) private var skin: Skin = .default
     @AppStorage(Preferences.seenTutorial) private var seenTutorial = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Once per launch, over the app (which loads underneath, so it costs no time).
+    @State private var showSplash = !SplashView.isDisabled
 
     var body: some View {
+        content
+            .overlay {
+                if showSplash {
+                    SplashView { showSplash = false }
+                }
+            }
+    }
+
+    private var content: some View {
         Group {
             if isRemote {
                 // Deeper: the remote screen comes in from the trailing side, a short travel

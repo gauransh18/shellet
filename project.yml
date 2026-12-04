@@ -40,6 +40,10 @@ targets:
           - _device-info._tcp
           - _ssh._tcp
         NSFaceIDUsageDescription: "Hither uses Face ID to unlock the passwords you saved for your computers."
+        # The static launch screen is the splash's first frame (SplashView): the app
+        # icon's dark background, so icon, launch screen and splash read as one moment.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
     dependencies:
       - package: RoyalVNCKit
         product: RoyalVNCKit
@@ -56,8 +60,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Hither
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Hither connects to computers on your local network to show and control their screens."

@@ -26,5 +26,10 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Hither uses Face ID to unlock the passwords you saved for your computers.</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 </dict>
 </plist>
