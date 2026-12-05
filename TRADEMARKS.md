@@ -9,8 +9,7 @@ anyone the right to use the Hither name or look.
 - The name **Hither**, as the name of an app, product or service.
 - The app icon.
 - The mascot: the hermit crab with a computer for a shell, in every pose and drawing
-  (the art in `art/mascot/` and the `Mascot*` and `AppIcon` images in
-  `Racklight/Assets.xcassets/`).
+  (the `Mascot*` and `AppIcon` images in `Racklight/Assets.xcassets/`).
 
 ## What you can do
 

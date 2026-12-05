@@ -40,8 +40,6 @@ See [Build it](README.md#build-it) in the README. In short: install XcodeGen, ru
 - **Names:** everything people see says "Hither". Internal names (target, folders,
   bundle ID, Keychain service, settings keys) stay "Racklight"; changing them would wipe
   users' saved Macs and passwords.
-- **Mascot art:** run `python3 scripts/mascot-assets.py` from the repo root after
-  changing anything in `art/mascot/`.
 
 ## Writing
 

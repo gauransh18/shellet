@@ -2,8 +2,7 @@ import SwiftUI
 
 /// Hither's mascot: a little hermit crab that carries its computer around as a shell,
 /// the way Hither carries your Mac around in your pocket. The art lives in the asset
-/// catalog as one image per pose (`scripts/mascot-assets.py` makes them from
-/// `art/mascot/`); it's the same in every skin, so the crab is the one thing that
+/// catalog as one image per pose; it's the same in every skin, so the crab is the one thing that
 /// stays put when the look changes.
 enum MascotPose: String, CaseIterable {
     /// Standing, happy, looking at you. The splash and the connecting card.
@@ -80,8 +79,7 @@ struct MascotArt: View {
 struct WavingCrab: View {
     var waves: Int
 
-    /// Where the claw meets the arm, in the image's frame (printed by
-    /// scripts/mascot-assets.py).
+    /// Where the claw meets the arm, in the image's frame.
     static let pivot = UnitPoint(x: 0.808, y: 0.699)
 
     var body: some View {

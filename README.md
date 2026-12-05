@@ -80,8 +80,7 @@ Macs and passwords for existing users. Everything people see says Hither.
 | `Racklight/MacControl` | The dashboard and the SSH commands behind it |
 | `Racklight/Skins` | The six looks |
 | `RacklightTool` | `hither-tool`, the small Mac helper behind Hither Tools |
-| `scripts` | Build helpers and the mascot asset script |
-| `art/mascot` | Source art for the mascot (see [TRADEMARKS.md](TRADEMARKS.md)) |
+| `scripts` | Build helpers |
 | `design-archive` | Earlier design explorations, kept for reference |
 
 ## Contributing
