@@ -27,3 +27,7 @@ evals.local.env
 
 # Your own signing team and bundle ID (see Config/Local.example.xcconfig).
 Config/Local.xcconfig
+
+# Eval evidence (screenshots, logs): local only, can show real computers on the network.
+evals/runs/
+evals.local.env

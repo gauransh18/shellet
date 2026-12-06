@@ -1,0 +1,167 @@
+# Ship checks for Hither, run with /eval. Each rule below is fixed before a run starts;
+# change a rule only between runs (the results file records which version of this file
+# each run used). Scripts live in evals/.
+project: Hither
+results: eval-results.md
+artifacts: evals/runs
+
+notes: |
+  Simulators: iPhone 17 Pro and iPad Pro 11-inch (M5) by default (HITHER_EVAL_IPHONE,
+  HITHER_EVAL_IPAD to change). The release-build check makes the Release app every later
+  check installs (a check whose script finds no app fails on its own, so warnings in the
+  build never block the other checks); looks makes its own Debug build (demo mode is Debug-only).
+
+  Test VNC target: evals.local.env (gitignored) may set HITHER_EVAL_VNC_HOST, _PORT,
+  _USER, _PASSWORD and HITHER_EVAL_VNC_KIND=mac for a dedicated test account on a Mac with
+  Screen Sharing on. Without it, the Linux spike server from spike.local.env is used where a
+  Mac is not required (it must be running: see PLAN.md). Never use this computer's own
+  Screen Sharing: that puts a real desktop on screen. Read the password from the env file
+  into the simulator only; never print it.
+
+  Non-demo screens (launch, states, no-crash) list computers the app discovers on the
+  network, which can include this machine's own name. That is the app working, not a leak:
+  that evidence stays in the gitignored run folder and is never quoted in results.
+
+  UI driving: the iOS Simulator control tool (tap, text, screenshot). Save every screenshot
+  as a PNG under the check's evidence folder with `xcrun simctl io <udid> screenshot <file>`.
+
+checks:
+  - id: release-build
+    name: Builds in Release with no warnings that matter
+    how: command
+    run: evals/release-build.sh
+    timeout: 1800
+    pass: >-
+      A clean Release build for the iOS Simulator exits 0, and zero compiler warnings point
+      at our own sources (Racklight/, RacklightTool/, scripts/). Warnings inside Swift
+      packages are counted but do not matter.
+    rules:
+      exit_code: 0
+      metrics:
+        - {name: own_warnings, of: last, max: 1}
+
+  - id: unit-tests
+    name: Unit tests pass
+    how: command
+    run: evals/unit-tests.sh
+    timeout: 1800
+    pass: >-
+      The project has a test target, `xcodebuild test` exits 0, at least one test runs and
+      none fail.
+    rules:
+      exit_code: 0
+      metrics:
+        - {name: tests_run, of: last, min: 1}
+        - {name: tests_failed, of: last, max: 1}
+
+  - id: launch-splash
+    name: Launches on the simulator and the splash finishes in under 2 seconds
+    how: command
+    run: evals/launch-splash.sh
+    timeout: 300
+    pass: >-
+      A fresh install of the Release build launches on the iPhone simulator and is still
+      running 6 s later with no crash report. In a screen recording of the launch, the time
+      from the first frame that differs from the home screen until the screen stops changing
+      is under 2000 ms. The splash is not skipped.
+    rules:
+      exit_code: 0
+      metrics:
+        - {name: alive_after_6s, of: last, min: 1}
+        - {name: crash_reports, of: last, max: 1}
+        - {name: splash_ms, of: last, max: 2000, unit: " ms"}
+
+  - id: connect-time
+    name: Connects to a Mac in under 3 seconds (Release build)
+    how: agent
+    steps: |
+      1. Needs a test Mac: HITHER_EVAL_VNC_KIND=mac with host, user and password in
+         evals.local.env. If there is none, record FAIL "blocked: no test Mac configured".
+         A non-Mac server does not count (the Mac's key exchange is the slow part).
+      2. `evals/seed-machines.sh --seed` (Release build, fresh install, "Test VNC" saved).
+      3. Tap "Test VNC", enter the user and password from the env file, connect.
+      4. When the Mac's screen shows, read the app's own "Connected in" value (session
+         stats; it is timed from tapping Connect to connected, so typing is not counted).
+         Screenshot it. Disconnect. Do this 3 times.
+      5. `metric connect-time connect_ms=<a>,<b>,<c>` and judge with the screenshots.
+    pass: >-
+      Against a real Mac, measured in the Release build (never Debug): the median of three
+      connects, as timed by the app itself, is under 3000 ms.
+    rules:
+      metrics:
+        - {name: connect_ms, of: median, samples: 3, max: 3000, unit: " ms"}
+
+  - id: looks
+    name: Each of the six looks renders on iPhone and iPad without clipped or overlapping text
+    how: inspect
+    run: evals/looks.sh
+    timeout: 1500
+    pass: >-
+      Twelve home-screen screenshots (six looks x iPhone and iPad, demo data). Each one
+      visibly shows its own look (twelve distinct-looking screens across the six looks), and
+      in none of them is any text cut off by an edge or container, truncated with an
+      ellipsis in fixed interface copy, or drawn over other text or icons.
+    rules:
+      metrics:
+        - {name: screenshots, of: last, min: 12}
+
+  - id: states
+    name: Empty, error and connecting screens show the crab and readable copy
+    how: agent
+    steps: |
+      Release build, default look, iPhone simulator. Save each screenshot in this check's
+      evidence folder with the name given.
+      1. `evals/seed-machines.sh` (fresh install, no computers): screenshot `empty.png`.
+      2. `evals/seed-machines.sh --seed`. Tap "Offline Mac" and connect (no password).
+         Within 5 s screenshot `connecting.png`. Wait up to 30 s for the error; screenshot
+         `error-offline.png`.
+      3. Go back, tap "Closed Port", connect; screenshot the error as `error-refused.png`.
+      4. Open every screenshot and judge it against the rule.
+    pass: >-
+      Each of the four screenshots (empty, connecting, two errors) shows the crab mascot,
+      and its text is fully visible, legible against its background, and says in plain
+      words what is happening or what to do. Any screen missing the crab, or with clipped,
+      overlapping or unreadable copy, fails the check.
+
+  - id: no-crash
+    name: No crash when the Mac is offline, the password is wrong, or the network drops mid-session
+    how: agent
+    steps: |
+      Release build, iPhone simulator. After each scenario run `evals/alive.sh <STARTED_EPOCH>`
+      (STARTED_EPOCH printed by seed-machines.sh) and keep its output in a log file in this
+      check's evidence folder.
+      1. Offline: `evals/seed-machines.sh --seed`, connect to "Offline Mac", wait for the
+         error (up to 30 s). Survived = app running and no new crash report.
+      2. Wrong password: needs a VNC test target (Mac or the spike server) that is reachable.
+         Connect to "Test VNC" with the password "not-the-password". Wait for the error.
+      3. Network drop: start `python3 evals/tcp-relay.py 15901 <target host> <target port>`
+         in the background, connect to "Relay VNC" with the right password, wait until the
+         screen shows for 5 s, kill the relay, wait 30 s.
+      A scenario that cannot run (no reachable target) does not count as survived.
+      `metric no-crash survived=<0..3> crash_reports=<n>`, then judge with the logs and a
+      screenshot after each scenario.
+    pass: >-
+      All three scenarios run, and after each one the app is still running and no new crash
+      report for it exists.
+    rules:
+      metrics:
+        - {name: survived, of: last, min: 3}
+        - {name: crash_reports, of: last, max: 1}
+
+  - id: privacy
+    name: No real Mac desktop or personal info in the app's screenshots or assets
+    how: inspect
+    run: evals/privacy.sh
+    timeout: 600
+    pass: >-
+      None of this machine's personal terms (account name, full name, git name and email,
+      computer and host names, home-folder path; derived at run time, never stored) appears
+      in the app's tracked assets, any tracked image, or the built Release app. Every listed
+      image (tracked images and this run's demo-mode looks screenshots, the ones meant for
+      showing people) is opened, and none shows a real
+      computer desktop or anyone's real name, email, street address or computer name (the
+      made-up demo computers and the eval's own test entries are not personal).
+    rules:
+      exit_code: 0
+      metrics:
+        - {name: personal_term_hits, of: last, max: 1}
