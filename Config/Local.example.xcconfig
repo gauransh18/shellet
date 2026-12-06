@@ -1,0 +1,10 @@
+// Copy this file to Config/Local.xcconfig (gitignored), fill both lines in, then run
+// `xcodegen generate` and build.
+//
+// Your Apple team ID: Xcode → Settings → Accounts → your Apple ID → Team. A free Apple ID
+// works; apps signed with one stop opening after 7 days until you build them again.
+DEVELOPMENT_TEAM = YOURTEAMID
+
+// Any reverse-DNS name of your own. It must differ from Hither's official one, which is
+// registered to its developer's team.
+HITHER_BUNDLE_ID = com.yourname.hither

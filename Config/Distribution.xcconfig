@@ -1,0 +1,7 @@
+// Settings for any build that leaves this Mac (App Store, TestFlight, a shared .ipa).
+// Passed with `xcodebuild -xcconfig`, so they reach the Swift packages too.
+//
+// C code in swift-crypto (BoringSSL) records its source file paths as strings, and those
+// start with the builder's home folder. Map that folder to "~" so no account name ships.
+// (Debug-map paths are removed by the strip an archive does; see scripts/build-release.sh.)
+OTHER_CFLAGS = $(inherited) -ffile-prefix-map=$(HOME)/=~/

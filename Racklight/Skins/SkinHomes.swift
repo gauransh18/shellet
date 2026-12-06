@@ -31,6 +31,9 @@ extension Neon {
                     if model.isEmpty {
                         EmptyMachines(onAdd: model.addManually)
                             .transition(.opacity)
+                    } else if model.machines.isEmpty {
+                        FirstComputerHint()
+                            .transition(.opacity)
                     }
 
                     if !model.machines.isEmpty {
@@ -142,6 +145,9 @@ extension Paper {
 
                     if model.isEmpty {
                         EmptyMachines(onAdd: model.addManually)
+                            .transition(.opacity)
+                    } else if model.machines.isEmpty {
+                        FirstComputerHint()
                             .transition(.opacity)
                     }
 
@@ -258,6 +264,9 @@ extension Console {
 
                     if model.isEmpty {
                         EmptyMachines(onAdd: model.addManually)
+                            .transition(.opacity)
+                    } else if model.machines.isEmpty {
+                        FirstComputerHint()
                             .transition(.opacity)
                     }
 

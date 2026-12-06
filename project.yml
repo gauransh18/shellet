@@ -28,6 +28,14 @@ settings:
 targets:
   Racklight:
     type: application
+    # Running from Xcode uses the local test products (no App Store Connect needed).
+    scheme:
+      storeKitConfiguration: StoreKit/Products.storekit
+    # Signing team and bundle ID: Config/Signing.xcconfig, overridden by your own
+    # gitignored Config/Local.xcconfig.
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     platform: iOS
     sources:
       - path: Racklight
@@ -55,7 +63,7 @@ targets:
         product: Citadel
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.racklight.spike
+        PRODUCT_BUNDLE_IDENTIFIER: $(HITHER_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES

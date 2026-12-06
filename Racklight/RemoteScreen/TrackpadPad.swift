@@ -471,7 +471,8 @@ struct TrackpadSurface: View {
             }
 
             ZStack {
-                if !hasTouched {
+                // Not while connecting: the connecting card sits over this page.
+                if !hasTouched, session.phase == .connected {
                     VStack(spacing: 6) {
                         Text("Trackpad").font(p.labelFont).textCase(p.uppercaseLabels ? .uppercase : nil)
                         Text("1 finger moves · tap clicks · 2-finger tap right-clicks · hold to drag · 3 fingers for Mission Control and Spaces")
@@ -562,8 +563,17 @@ struct TrackpadSurface: View {
                         }
                     }
                     .padding(.vertical, 6)
+                    .padding(.trailing, 20)
                 }
                 .scrollIndicators(.hidden)
+                // The row scrolls: fade its right edge so a cut-off button reads as "more".
+                .mask {
+                    HStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 28)
+                    }
+                }
             }
             .buttonStyle(SkinKeyStyle(skin: skin))
         }

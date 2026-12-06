@@ -437,7 +437,7 @@ extension Console {
                 Text(name).macro(26)
                     .foregroundStyle(Theme.phosphor)
                     .lineLimit(2)
-                Text("RFB // handshake").telemetry(.caption2)
+                Text("Waiting for its screen").telemetry(.caption2)
                     .foregroundStyle(Theme.dim)
                 Rule()
                 Button(action: onCancel) { Text("Abort") }

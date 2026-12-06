@@ -80,7 +80,7 @@ struct WavingCrab: View {
     var waves: Int
 
     /// Where the claw meets the arm, in the image's frame.
-    static let pivot = UnitPoint(x: 0.808, y: 0.699)
+    nonisolated static let pivot = UnitPoint(x: 0.808, y: 0.699)
 
     var body: some View {
         ZStack {

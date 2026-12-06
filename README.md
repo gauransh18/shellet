@@ -11,9 +11,14 @@ and keyboard, and gives you the controls you'd otherwise walk over for: volume,
 brightness, sleep, restart. It talks straight to the Mac with what macOS already has,
 so there's no account, no cloud service and nothing you have to install on the Mac.
 
-Hither is free software under the GPLv3. The App Store version (coming January 2027) is
-free to download, with an optional Pro upgrade that pays for development. Build it
-yourself from this repository and you get everything.
+Hither is free software under the GPLv3. For now you get it by building it yourself
+with Xcode (below), and everything is free. An App Store version comes later.
+
+<p align="center">
+  <img src="docs/images/splash.gif" width="220" alt="Hither opening: the crab walks in, waves, its screen lights up and the app opens out of it">
+</p>
+
+![Hither in four screens: the Console look's list of computers, a Mac's dashboard with power, sound and brightness, and the Paper and Hello looks](docs/images/screens.png)
 
 ## What it does
 
@@ -31,6 +36,17 @@ yourself from this repository and you get everything.
   design, not a colour swap.
 - Passwords are kept in the iOS Keychain.
 
+## Is it free?
+
+Yes. Everything in this repository is free when you build it yourself, and it stays that
+way.
+
+The App Store version, when it comes, will be free for one computer at home, with an
+optional Hither Pro upgrade (every computer, away access, the dashboard, every look) to
+pay for development. That only applies to the App Store build: copies built from this
+repository have every Pro feature unlocked (see `ProStore.sellsPro` in
+`Racklight/App/Pro.swift`).
+
 ## On the Mac
 
 In **System Settings → General → Sharing**:
@@ -42,23 +58,49 @@ The app's tutorial walks through this on first launch.
 
 ## Build it
 
-You need a Mac with Xcode (iOS 17 SDK or later) and
-[XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need a Mac with a recent Xcode (Hither is built with Xcode 27), an iPhone or iPad on
+iOS 17 or later, and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen). A free Apple ID is enough.
 
-```bash
-brew install xcodegen
-```
+1. Install XcodeGen:
 
-```bash
-xcodegen generate
-```
+   ```bash
+   brew install xcodegen
+   ```
 
-```bash
-open Racklight.xcodeproj
-```
+2. Tell Xcode who signs your copy. Copy the example settings file:
 
-Pick your own team under **Signing & Capabilities**, then run on a simulator or device.
-Swift Package Manager fetches the dependencies on the first build.
+   ```bash
+   cp Config/Local.example.xcconfig Config/Local.xcconfig
+   ```
+
+   Then open `Config/Local.xcconfig` and fill in two lines: your team ID (Xcode →
+   Settings → Accounts → your Apple ID) and a bundle ID of your own, like
+   `com.yourname.hither`. The file is gitignored.
+
+3. Generate the project and open it:
+
+   ```bash
+   xcodegen generate
+   ```
+
+   ```bash
+   open Racklight.xcodeproj
+   ```
+
+4. Plug in your iPhone or iPad, pick it as the run destination and press Run. Swift
+   Package Manager fetches the dependencies on the first build.
+
+5. The first time, iOS asks you to allow it:
+   - **Developer Mode:** Settings → Privacy & Security → Developer Mode, turn it on and
+     restart.
+   - **Trust your profile:** Settings → General → VPN & Device Management → your Apple
+     ID → Trust.
+
+With a free Apple ID the app stops opening after 7 days. Run it from Xcode again to
+renew it. A paid developer account makes that a year.
+
+The simulator works too, without any of the signing steps.
 
 Measure speed in a **Release** build. In Debug, the VNC key exchange runs unoptimized
 and connecting can take 20 seconds; in Release it takes about 1.6.
@@ -100,7 +142,7 @@ The Hither name, icon and mascot are not covered by that licence. Forks are welc
 their own name and art; see [TRADEMARKS.md](TRADEMARKS.md).
 
 Hither is built on RoyalVNCKit, Citadel, SwiftNIO and other open-source packages; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Privacy: [PRIVACY.md](PRIVACY.md).
 
 Hither is an independent project and is not affiliated with Apple. Mac, macOS, iPhone and
 iPad are trademarks of Apple Inc.

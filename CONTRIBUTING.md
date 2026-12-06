@@ -13,8 +13,9 @@ and the one-time agreement every pull request needs.
 
 ## Setup
 
-See [Build it](README.md#build-it) in the README. In short: install XcodeGen, run
-`xcodegen generate`, open `Racklight.xcodeproj`, and pick your own signing team.
+See [Build it](README.md#build-it) in the README. In short: install XcodeGen, copy
+`Config/Local.example.xcconfig` to `Config/Local.xcconfig` with your own team and bundle
+ID, run `xcodegen generate` and open `Racklight.xcodeproj`.
 
 `Racklight.xcodeproj` is generated from `project.yml` and isn't checked in. Change
 `project.yml`, not the project file, and run `xcodegen generate` again after adding files.
@@ -28,6 +29,22 @@ See [Build it](README.md#build-it) in the README. In short: install XcodeGen, ru
 - Don't put screenshots of a real desktop, with real files, mail or messages on it, in
   issues or pull requests.
 - Check connection speed in a Release build; Debug is far slower (see the README).
+
+## Debug launch arguments
+
+Set these under Product → Scheme → Edit Scheme → Run → Arguments, or pass them to
+`xcrun simctl launch`:
+
+| Argument | What it does |
+| --- | --- |
+| `-rlDemo YES` | Made-up computers, no network discovery. Use for screenshots. |
+| `-rlSkipSplash YES` | No splash on launch. |
+| `-rlStore YES` | Behave like the App Store build: Pro features locked. |
+| `-rlMockStore YES` | With `-rlStore`: made-up prices and a pretend purchase, for testing the paywall outside Xcode. |
+| `-rlMockMac YES` | Canned Mac controls, no SSH. |
+
+Running from Xcode uses `StoreKit/Products.storekit`, so with `-rlStore YES` real StoreKit
+purchases work locally without App Store Connect.
 
 ## How the app is put together
 

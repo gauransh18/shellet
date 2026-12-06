@@ -16,3 +16,14 @@ brag-output/
 
 # Private planning notes (names the developer's own machines).
 PLAN.md
+
+# Paywall design working files (mockups, shots, offer notes).
+paywall/
+
+# /eval: per-run evidence (screenshots, logs, video) and local test-target settings.
+evals/runs/
+evals.local.env
+.eval-run.json
+
+# Your own signing team and bundle ID (see Config/Local.example.xcconfig).
+Config/Local.xcconfig

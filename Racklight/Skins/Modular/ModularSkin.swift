@@ -626,6 +626,9 @@ enum Modular {
                     if model.isEmpty {
                         EmptyMachines(isBrowsing: model.isBrowsing, onAdd: model.addManually)
                             .transition(.opacity)
+                    } else if model.machines.isEmpty {
+                        FirstComputerHint()
+                            .transition(.opacity)
                     }
 
                     if !model.machines.isEmpty {

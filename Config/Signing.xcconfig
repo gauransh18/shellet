@@ -1,0 +1,9 @@
+// Who signs Hither, and under which bundle ID.
+//
+// Building it yourself? Copy Config/Local.example.xcconfig to Config/Local.xcconfig and
+// put your own team and a bundle ID of your own in it. Config/Local.xcconfig is gitignored,
+// and when it exists its values win over the ones below.
+HITHER_BUNDLE_ID = app.racklight.spike
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"
