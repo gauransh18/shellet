@@ -29,6 +29,7 @@ struct RootView: View {
     @Environment(ProStore.self) private var pro
     @AppStorage(Preferences.seenTutorial) private var seenTutorial = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     /// Once per launch, over the app (which loads underneath, so it costs no time).
     @State private var showSplash = !SplashView.isDisabled
 
@@ -39,6 +40,15 @@ struct RootView: View {
     var body: some View {
         content
             .onChange(of: pro.isPro, initial: true) { _, isPro in store.allowsAway = isPro }
+            // Leaving the app closes the session cleanly; coming back resumes it after
+            // Face ID, instead of finding the connection cut and showing an error.
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .background: session.pause()
+                case .active: Task { await session.resume() }
+                default: break
+                }
+            }
             .overlay {
                 if showSplash {
                     SplashView { showSplash = false }
@@ -86,7 +96,7 @@ struct RootView: View {
     }
 
     private var isRemote: Bool {
-        session.phase == .connecting || session.phase == .connected
+        session.phase == .connecting || session.phase == .connected || session.phase == .paused
     }
 
     private func pageTransition(from edge: HorizontalEdge) -> AnyTransition {

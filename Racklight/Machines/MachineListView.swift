@@ -85,7 +85,7 @@ struct MachineListView: View {
         .onChange(of: session.phase) { _, phase in
             switch phase {
             case .idle, .disconnected: connectingID = nil
-            case .connecting, .connected: break
+            case .connecting, .connected, .paused: break
             }
         }
     }
@@ -224,9 +224,16 @@ struct MachineListView: View {
         }
     }
 
+    #if DEBUG
+    @MainActor private static var appliedLaunchArguments = false
+    #endif
+
     /// Spike testing only: `-rlHost 127.0.0.1 -rlPort 5901 -rlPassword … -rlAutoConnect YES`.
     private func applyLaunchArguments() {
         #if DEBUG
+        // Once per launch: the list's task runs again each time the list comes back.
+        guard !Self.appliedLaunchArguments else { return }
+        Self.appliedLaunchArguments = true
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "rlFakeSession") {
             session.pretendConnected(name: "Test Mac")

@@ -24,6 +24,9 @@ final class VNCSession {
         case idle
         case connecting
         case connected
+        /// The app went to the background mid-session. The connection is closed (iOS
+        /// would cut it anyway), and coming back reconnects after Face ID.
+        case paused
         case disconnected(String?)
     }
 
@@ -92,6 +95,11 @@ final class VNCSession {
 
     /// The Mac's saved display arrangements, read over Remote Login, if available.
     @ObservationIgnored private var arrangements: [[DisplayLayout.Arranged]] = []
+    /// The current connection's settings, kept to resume after the app was in the background.
+    @ObservationIgnored private var lastConfig: ConnectionConfig?
+    /// What to reconnect with when the app comes back: memory only, dropped once used.
+    @ObservationIgnored private var resumeConfig: ConnectionConfig?
+    @ObservationIgnored private var resumeControl: (host: String, username: String, password: String)?
     @ObservationIgnored private var arrangementFetch: Task<Void, Never>?
 
     init() {
@@ -129,6 +137,7 @@ final class VNCSession {
 
         self.bridge = bridge
         self.connection = connection
+        lastConfig = config
         machineName = config.displayName.isEmpty ? config.host : config.displayName
         machineID = config.machineID
         stats.reset()
@@ -187,7 +196,53 @@ final class VNCSession {
     }
 
     func disconnect() {
+        if phase == .paused {
+            resumeConfig = nil
+            resumeControl = nil
+            phase = .disconnected(nil)
+            return
+        }
         connection?.disconnect()
+    }
+
+    // MARK: Background
+
+    /// The app is going to the background. iOS cuts network connections soon after,
+    /// which would come back as "couldn't reach". Close the session cleanly instead
+    /// and remember how to reopen it.
+    func pause() {
+        guard phase == .connected || phase == .connecting, let config = lastConfig else { return }
+        resumeConfig = config
+        resumeControl = controlCredentials
+        let closing = connection
+        // Its last callbacks would report the closing as an error; nobody's listening now.
+        closing?.delegate = nil
+        cleanUp()
+        phase = .paused
+        closing?.disconnect()
+    }
+
+    /// The app is back. Reconnects to the same computer once the device owner confirms
+    /// with Face ID (or the passcode); if they don't, back to the list without an error.
+    func resume() async {
+        guard phase == .paused, let config = resumeConfig else { return }
+        let control = resumeControl
+        let confirmed = await CredentialVault.authenticateOwner(reason: "Resume your session with \(machineName).")
+        guard phase == .paused else { return } // closed while Face ID was up
+        resumeConfig = nil
+        resumeControl = nil
+        guard confirmed else {
+            phase = .idle
+            return
+        }
+        connect(config)
+        if let control {
+            setControlCredentials(host: control.host, username: control.username, password: control.password)
+            if let id = config.machineID {
+                fetchDisplayArrangement(host: control.host, username: control.username,
+                                        password: control.password, machineID: id)
+            }
+        }
     }
 
     /// Clears a connection error once the user has seen it.
@@ -223,6 +278,13 @@ final class VNCSession {
 
     /// Ends the session and shows `message` (nil for a normal disconnect).
     private func tearDown(message: String?) {
+        cleanUp()
+        lastConfig = nil
+        phase = .disconnected(message)
+    }
+
+    /// Lets go of the connection and everything that belongs to it.
+    private func cleanUp() {
         connectWatchdog?.cancel()
         timedOut = false
         connection?.delegate = nil
@@ -236,7 +298,6 @@ final class VNCSession {
         heldModifiers = [:]
         renderer.reset()
         stats.stop()
-        phase = .disconnected(message)
     }
 
     /// Plain-language error for the connect screen; nil for a normal disconnect.

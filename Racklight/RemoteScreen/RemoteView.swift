@@ -155,7 +155,8 @@ struct RemoteView: View {
                         .transition(.opacity)
                 }
 
-                if session.phase == .connecting {
+                // Also while paused: coming back from the background, it's reconnecting.
+                if session.phase == .connecting || session.phase == .paused {
                     skin.connectingCard(name: session.machineName) { session.disconnect() }
                         .frame(maxHeight: .infinity)
                         .zIndex(2)

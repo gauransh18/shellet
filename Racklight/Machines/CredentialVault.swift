@@ -35,7 +35,7 @@ enum CredentialVault {
     @MainActor
     static func password(for id: UUID, machineName: String) async -> String? {
         guard hasPassword(for: id) else { return nil }
-        guard await authenticate(reason: "Sign in to \(machineName)") else { return nil }
+        guard await authenticateOwner(reason: "Sign in to \(machineName)") else { return nil }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -61,7 +61,7 @@ enum CredentialVault {
     /// Face ID / Touch ID with passcode fallback. A device with no passcode at all
     /// (such as a fresh simulator) cannot authenticate its owner, so it is allowed through.
     @MainActor
-    private static func authenticate(reason: String) async -> Bool {
+    static func authenticateOwner(reason: String) async -> Bool {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
