@@ -17,6 +17,7 @@ struct MachinePanel: View {
     @State private var toast: FeelToastMessage?
     @State private var showingShelfEditor = false
     @State private var proRequest: ProRequest?
+    @State private var showingTerminal = false
     @Environment(ProStore.self) private var pro
 
     init(machine: Machine, status: MachineStore.Status, connect: @escaping () -> Void,
@@ -87,6 +88,9 @@ struct MachinePanel: View {
             controls.clearNotice()
         }
         .proPaywall($proRequest)
+        .fullScreenCover(isPresented: $showingTerminal) {
+            TerminalScreen(machine: machine, host: machine.host, onUsername: onUsername)
+        }
         .task(id: pro.isPro) {
             // The controls are part of Shellet Pro: no Remote Login connection without it.
             guard pro.isPro else { return }
@@ -112,12 +116,24 @@ struct MachinePanel: View {
     // MARK: Pieces
 
     private func primaryActions(_ p: SkinPalette) -> some View {
-        Button(action: connect) {
-            Label("Connect", systemImage: "play.display")
-                .labelStyle(WideLabel())
+        VStack(spacing: 10) {
+            Button(action: connect) {
+                Label("Connect", systemImage: "play.display")
+                    .labelStyle(WideLabel())
+            }
+            .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
+            .accessibilityHint("Opens \(machine.name)'s trackpad, screen and controls")
+
+            Button {
+                Haptics.open()
+                showingTerminal = true
+            } label: {
+                Label("Terminal", systemImage: "apple.terminal")
+                    .labelStyle(WideLabel())
+            }
+            .buttonStyle(PaletteTileButtonStyle(palette: p))
+            .accessibilityHint("Opens a terminal on \(machine.name) over SSH")
         }
-        .buttonStyle(PaletteTileButtonStyle(palette: p, filled: true))
-        .accessibilityHint("Opens \(machine.name)'s trackpad, screen and controls")
     }
 
     private func header(_ p: SkinPalette) -> some View {

@@ -18,6 +18,10 @@ packages:
     # 0.12.0, not 0.12.1: 0.12.1 swapped swift-nio-ssh for a third-party fork
     # (Wellz26); 0.12.0 uses the Citadel maintainer's own fork (Joannis).
     exactVersion: 0.12.0
+  SwiftTerm:
+    # Terminal emulator view (MIT) for the SSH terminal.
+    url: https://github.com/migueldeicaza/SwiftTerm.git
+    exactVersion: 1.18.0
 
 settings:
   base:
@@ -61,6 +65,8 @@ targets:
         codeSign: true
       - package: Citadel
         product: Citadel
+      - package: SwiftTerm
+        product: SwiftTerm
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SHELLET_BUNDLE_ID)

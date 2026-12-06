@@ -42,6 +42,7 @@ Set these under Product → Scheme → Edit Scheme → Run → Arguments, or pas
 | `-rlStore YES` | Behave like the App Store build: Pro features locked. |
 | `-rlMockStore YES` | With `-rlStore`: made-up prices and a pretend purchase, for testing the paywall outside Xcode. |
 | `-rlMockMac YES` | Canned Mac controls, no SSH. |
+| `-rlMockTerminal YES` | A pretend shell in the terminal, no SSH. |
 
 Running from Xcode uses `StoreKit/Products.storekit`, so with `-rlStore YES` real StoreKit
 purchases work locally without App Store Connect.

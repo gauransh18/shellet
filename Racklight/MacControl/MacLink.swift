@@ -96,6 +96,23 @@ final class SSHMacLink: MacLink {
         try? await client.close()
     }
 
+    /// An interactive shell on this connection: a pseudo-terminal of `cols` by `rows`
+    /// characters. `perform` gets the shell's output and a writer for its input, and
+    /// the shell closes when `perform` returns.
+    func shell(cols: Int, rows: Int,
+               perform: (_ output: TTYOutput, _ input: TTYStdinWriter) async throws -> Void) async throws {
+        let request = SSHChannelRequestEvent.PseudoTerminalRequest(
+            wantReply: true,
+            term: "xterm-256color",
+            terminalCharacterWidth: cols,
+            terminalRowHeight: rows,
+            terminalPixelWidth: 0,
+            terminalPixelHeight: 0,
+            terminalModes: SSHTerminalModes([:])
+        )
+        try await client.withPTY(request, perform: perform)
+    }
+
     // MARK: Host keys
 
     /// Trust on first use: the first key a Mac presents is saved for that machine;

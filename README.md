@@ -18,7 +18,7 @@ with Xcode (below), and everything is free. An App Store version comes later.
   <img src="docs/images/splash.gif" width="220" alt="Shellet opening: the crab walks in, waves, its screen lights up and the app opens out of it">
 </p>
 
-![Shellet in four screens: the Console look's list of computers, a Mac's dashboard with power, sound and brightness, and the Paper and Hello looks](docs/images/screens.png)
+![Shellet in four screens: the Console look's list of computers, a terminal on a Mac, and the Paper and Hello looks](docs/images/screens.png)
 
 ## What it does
 
@@ -28,6 +28,8 @@ with Xcode (below), and everything is free. An App Store version comes later.
   and modifier keys.
 - **Dashboard:** power, sleep, volume, battery, Bluetooth and opening apps, over SSH
   using macOS Remote Login.
+- **Terminal:** a shell on any computer you've added, over SSH: Macs with Remote Login
+  on, and Linux machines or a Raspberry Pi running an SSH server.
 - **Shellet Tools** (optional, installed from the app with one tap): brightness and
   speaker volume on external displays, and switching audio output.
 - **Away from home:** works over [Tailscale](https://tailscale.com), so your Macs stay
@@ -89,7 +91,12 @@ iOS 17 or later, and
    ```
 
 4. Plug in your iPhone or iPad, pick it as the run destination and press Run. Swift
-   Package Manager fetches the dependencies on the first build.
+   Package Manager fetches the dependencies on the first build. If Xcode says the
+   Metal Toolchain is missing (the terminal view needs it), install it once:
+
+   ```bash
+   xcodebuild -downloadComponent MetalToolchain
+   ```
 
 5. The first time, iOS asks you to allow it:
    - **Developer Mode:** Settings → Privacy & Security → Developer Mode, turn it on and
@@ -120,6 +127,7 @@ Macs and passwords for existing users. Everything people see says Shellet.
 | `Racklight/Session` | The VNC session and the frame renderer |
 | `Racklight/RemoteScreen` | Remote screen view, trackpad, keyboard, dictation |
 | `Racklight/MacControl` | The dashboard and the SSH commands behind it |
+| `Racklight/Terminal` | The SSH terminal |
 | `Racklight/Skins` | The six looks |
 | `RacklightTool` | `shellet-tool`, the small Mac helper behind Shellet Tools |
 | `scripts` | Build helpers |

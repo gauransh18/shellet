@@ -511,6 +511,7 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
     @State private var arranging = false
     @State private var proRequest: ProRequest?
     @Environment(ProStore.self) private var pro
+    @State private var showingTerminal = false
 
     private var isMac: Bool { machine?.kind == .mac }
 
@@ -528,6 +529,30 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                         .labelStyle(WideLabel())
                 }
                 .buttonStyle(PaletteTileButtonStyle(palette: p, tint: p.danger))
+
+                if let machine {
+                    Button {
+                        Haptics.open()
+                        showingTerminal = true
+                    } label: {
+                        Label("Terminal", systemImage: "apple.terminal")
+                            .labelStyle(WideLabel())
+                    }
+                    .buttonStyle(PaletteTileButtonStyle(palette: p))
+                    .accessibilityHint("Opens a terminal on \(machine.name) over SSH")
+                    .fullScreenCover(isPresented: $showingTerminal) {
+                        // The same account and address the screen came in on.
+                        let creds = session.controlCredentials
+                        var signedIn = machine
+                        if let user = creds?.username, !user.isEmpty { signedIn.username = user }
+                        return TerminalScreen(machine: signedIn, host: creds?.host ?? machine.host,
+                                              password: creds?.password) { name in
+                            var updated = machine
+                            updated.username = name
+                            store.save(updated, password: nil, rememberPassword: true)
+                        }
+                    }
+                }
 
                 // The sections, in this computer's saved order.
                 // The Mac's own controls are part of Shellet Pro.

@@ -14,6 +14,7 @@ struct MachineListView: View {
     @State private var showingAppearance = false
     @State private var panelMachine: Machine?
     @State private var proRequest: ProRequest?
+    @State private var terminalMachine: Machine?
     @Environment(ProStore.self) private var pro
 
     var body: some View {
@@ -55,6 +56,13 @@ struct MachineListView: View {
                 .presentationCornerRadius(skin.sheetCornerRadius)
         }
         .proPaywall($proRequest)
+        .fullScreenCover(item: $terminalMachine) { machine in
+            TerminalScreen(machine: machine, host: store.routed(machine).host) { name in
+                var updated = machine
+                updated.username = name
+                store.save(updated, password: nil, rememberPassword: true)
+            }
+        }
         .sheet(isPresented: $showingAppearance) {
             AppearanceSettings()
                 .presentationCornerRadius(skin.sheetCornerRadius)
@@ -95,6 +103,10 @@ struct MachineListView: View {
                   showControls: { machine in
                       Haptics.open()
                       panelMachine = machine
+                  },
+                  openTerminal: { machine in
+                      Haptics.open()
+                      terminalMachine = machine
                   },
                   edit: { editor = EditorRequest(mode: .edit, machine: $0) },
                   remove: { store.delete($0) },

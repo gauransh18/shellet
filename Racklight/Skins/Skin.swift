@@ -90,6 +90,8 @@ struct HomeModel {
     let connect: (Machine) -> Void
     /// Controls without the screen, over Remote Login only.
     let showControls: (Machine) -> Void
+    /// A terminal on the computer, over SSH.
+    let openTerminal: (Machine) -> Void
     let edit: (Machine) -> Void
     let remove: (Machine) -> Void
     let add: (BonjourBrowser.Service) -> Void
@@ -121,6 +123,9 @@ struct MachineMenu: View {
             Button { model.showControls(machine) } label: {
                 Label("Controls only", systemImage: "slider.horizontal.below.rectangle")
             }
+        }
+        Button { model.openTerminal(machine) } label: {
+            Label("Terminal", systemImage: "apple.terminal")
         }
         Button { model.edit(machine) } label: {
             Label("Edit", systemImage: "pencil")

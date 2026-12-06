@@ -10,6 +10,7 @@ include them, so their licences and notices travel with every build.
 | [Citadel](https://github.com/orlandos-nl/Citadel) | SSH (Mac controls) | MIT | 2022 Orlandos |
 | [CryptoSwift](https://github.com/royalapplications/CryptoSwift) (Royal Apps fork) | VNC authentication | CryptoSwift licence (below) | 2014-3099 Marcin Krzyżanowski |
 | [BigInt](https://github.com/attaswift/BigInt) | VNC authentication | MIT | 2016-2017 Károly Lőrentey |
+| [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | The SSH terminal | MIT | 2019-2026 Miguel de Icaza; 2017-2019 the xterm.js authors; 2014-2016 SourceLair Private Company; 2012-2013 Christopher Jeffrey |
 | [Cstb](https://github.com/troughton/Cstb) | Used by RoyalVNCKit | MIT or public domain | 2017 Sean Barrett |
 | [swift-nio-ssh](https://github.com/Joannis/swift-nio-ssh) (Joannis fork) | SSH protocol | Apache 2.0 | Apple Inc. and the SwiftNIO project authors |
 | [swift-nio](https://github.com/apple/swift-nio) | Networking | Apache 2.0 | Apple Inc. and the SwiftNIO project authors |
@@ -19,13 +20,14 @@ include them, so their licences and notices travel with every build.
 | [swift-atomics](https://github.com/apple/swift-atomics) | Concurrency | Apache 2.0 | Apple Inc. and the Swift project authors |
 | [swift-collections](https://github.com/apple/swift-collections) | Data structures | Apache 2.0 | Apple Inc. and the Swift project authors |
 | [swift-system](https://github.com/apple/swift-system) | System calls | Apache 2.0 | Apple Inc. and the Swift System project authors |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Used by SwiftTerm's tools | Apache 2.0 | Apple Inc. and the Swift project authors |
 
 Exact versions are pinned in `project.yml` and resolved by Xcode.
 
 ## MIT licence
 
-Applies to RoyalVNCKit, Citadel, BigInt and Cstb, each with its own copyright line from
-the table above.
+Applies to RoyalVNCKit, Citadel, BigInt, Cstb and SwiftTerm, each with its own copyright
+line from the table above.
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
