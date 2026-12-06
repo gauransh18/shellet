@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Hither's mascot: a little hermit crab that carries its computer around as a shell,
-/// the way Hither carries your Mac around in your pocket. The art lives in the asset
+/// Shellet's mascot: a little hermit crab that carries its computer around as a shell,
+/// the way Shellet carries your Mac around in your pocket. The art lives in the asset
 /// catalog as one image per pose; it's the same in every skin, so the crab is the one thing that
 /// stays put when the look changes.
 enum MascotPose: String, CaseIterable {

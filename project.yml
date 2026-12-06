@@ -47,7 +47,7 @@ targets:
           - _rfb._tcp
           - _device-info._tcp
           - _ssh._tcp
-        NSFaceIDUsageDescription: "Hither uses Face ID to unlock the passwords you saved for your computers."
+        NSFaceIDUsageDescription: "Shellet uses Face ID to unlock the passwords you saved for your computers."
         # The static launch screen is the splash's first frame (SplashView): the app
         # icon's dark background, so icon, launch screen and splash read as one moment.
         UILaunchScreen:
@@ -63,18 +63,18 @@ targets:
         product: Citadel
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(HITHER_BUNDLE_ID)
+        PRODUCT_BUNDLE_IDENTIFIER: $(SHELLET_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Hither
+        INFOPLIST_KEY_CFBundleDisplayName: Shellet
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Hither connects to computers on your local network to show and control their screens."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Hither listens while you dictate, so you can say what to type on your computer."
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Hither turns what you say into text to type on your computer. When your iPhone supports it, this happens on the device."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Shellet connects to computers on your local network to show and control their screens."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Shellet listens while you dictate, so you can say what to type on your computer."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Shellet turns what you say into text to type on your computer. When your iPhone supports it, this happens on the device."
         # The tool build below runs xcrun and writes into the app bundle.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
     postBuildScripts:
@@ -82,12 +82,12 @@ targets:
       # the user asks. Built for macOS and shipped gzipped as a resource.
       - name: Build Racklight Tools for Mac
         script: |
-          "$SRCROOT/scripts/build-hither-tool.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          "$SRCROOT/scripts/build-shellet-tool.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
         inputFiles:
-          - $(SRCROOT)/scripts/build-hither-tool.sh
+          - $(SRCROOT)/scripts/build-shellet-tool.sh
           - $(SRCROOT)/RacklightTool/main.swift
           - $(SRCROOT)/RacklightTool/Displays.swift
           - $(SRCROOT)/RacklightTool/DDC.swift
           - $(SRCROOT)/RacklightTool/Audio.swift
         outputFiles:
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/hither-tool.gz
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/shellet-tool.gz

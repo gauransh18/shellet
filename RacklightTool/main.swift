@@ -1,4 +1,4 @@
-// hither-tool: Hither's control tool for a Mac. The iPhone app copies it to
+// shellet-tool: Shellet's control tool for a Mac. The iPhone app copies it to
 // ~/Library/Application Support/Racklight/ when the user taps Install, and runs it
 // over SSH (Remote Login). It never listens on the network or runs on its own.
 //
@@ -31,20 +31,20 @@ func fail(_ message: String) -> Never {
 
 switch args.first {
 case "version":
-    print("hither-tool \(toolVersion)")
+    print("shellet-tool \(toolVersion)")
 
 case "displays":
     Displays.list()
 
 case "brightness":
     guard args.count == 4, args[1] == "set", let id = UInt32(args[2]), let level = Float(args[3]) else {
-        fail("usage: hither-tool brightness set <display id> <0…1>")
+        fail("usage: shellet-tool brightness set <display id> <0…1>")
     }
     print(BuiltInBrightness.set(id, level) ? "ok" : "error")
 
 case "ddc":
     guard args.count >= 4, let control = DDC.Control(args[3]) else {
-        fail("usage: hither-tool ddc <display uuid> get|set luminance|volume [value]")
+        fail("usage: shellet-tool ddc <display uuid> get|set luminance|volume [value]")
     }
     guard let monitor = DDC.monitors().first(where: { $0.uuid == args[1].uppercased() }) else {
         fail("No monitor with that UUID answers DDC.")
@@ -61,7 +61,7 @@ case "ddc":
         guard DDC.write(control, value: value, to: monitor) else { fail("The monitor didn't take it.") }
         print("Writing \(value)")
     default:
-        fail("usage: hither-tool ddc <display uuid> get|set luminance|volume [value]")
+        fail("usage: shellet-tool ddc <display uuid> get|set luminance|volume [value]")
     }
 
 case "audio":
@@ -74,5 +74,5 @@ case "audio":
     }
 
 default:
-    fail("hither-tool \(toolVersion): version | displays | brightness set | ddc | audio list | audio set")
+    fail("shellet-tool \(toolVersion): version | displays | brightness set | ddc | audio list | audio set")
 }

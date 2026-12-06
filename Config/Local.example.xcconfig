@@ -5,6 +5,6 @@
 // works; apps signed with one stop opening after 7 days until you build them again.
 DEVELOPMENT_TEAM = YOURTEAMID
 
-// Any reverse-DNS name of your own. It must differ from Hither's official one, which is
+// Any reverse-DNS name of your own. It must differ from Shellet's official one, which is
 // registered to its developer's team.
-HITHER_BUNDLE_ID = com.yourname.hither
+SHELLET_BUNDLE_ID = com.yourname.shellet

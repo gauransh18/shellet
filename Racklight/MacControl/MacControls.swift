@@ -155,22 +155,22 @@ final class MacControls {
     func installTools() async {
         guard let link, !isInstallingTools else { return }
         guard let archive = RacklightTools.archive else {
-            notice = Notice(text: "This copy of Hither doesn't include its Mac tools.", isError: true)
+            notice = Notice(text: "This copy of Shellet doesn't include its Mac tools.", isError: true)
             return
         }
         isInstallingTools = true
         defer { isInstallingTools = false }
         do {
             guard try await link.run(RacklightTools.prepare).contains("ready") else { throw MacLinkError.commandFailed }
-            try await link.upload(archive, to: RacklightTools.folder + "/.hither-tool.gz")
+            try await link.upload(archive, to: RacklightTools.folder + "/.shellet-tool.gz")
             let output = try await link.run(RacklightTools.finish)
             guard let version = RacklightTools.parseVersion(output) else { throw MacLinkError.commandFailed }
             toolsVersion = version
             Haptics.success()
-            notice = Notice(text: "Hither Tools installed on \(machine.name).", isError: false)
+            notice = Notice(text: "Shellet Tools installed on \(machine.name).", isError: false)
         } catch {
             Haptics.error()
-            notice = Notice(text: "Couldn't install Hither Tools on \(machine.name).", isError: true)
+            notice = Notice(text: "Couldn't install Shellet Tools on \(machine.name).", isError: true)
         }
         await refresh()
     }
@@ -180,9 +180,9 @@ final class MacControls {
         let output = (try? await link.run(RacklightTools.remove)) ?? ""
         if output.contains("removed") {
             toolsVersion = nil
-            notice = Notice(text: "Hither Tools removed from \(machine.name).", isError: false)
+            notice = Notice(text: "Shellet Tools removed from \(machine.name).", isError: false)
         } else {
-            notice = Notice(text: "Couldn't remove Hither Tools.", isError: true)
+            notice = Notice(text: "Couldn't remove Shellet Tools.", isError: true)
         }
         await refresh()
     }
@@ -373,12 +373,12 @@ final class MockMacLink: MacLink {
         case MacCommands.audioOutputs():
             return "#swift\nRL\t112\t0\t0\tXV272U F3\nRL\t98\t1\t1\tMacBook Pro Speakers\nRL\t140\t0\t1\tAirPods Pro"
         case RacklightTools.status:
-            return toolsInstalled ? "hither-tool \(RacklightTools.bundledVersion)" : "none"
+            return toolsInstalled ? "shellet-tool \(RacklightTools.bundledVersion)" : "none"
         case RacklightTools.prepare:
             return "ready"
         case RacklightTools.finish:
             toolsInstalled = true
-            return "hither-tool \(RacklightTools.bundledVersion)"
+            return "shellet-tool \(RacklightTools.bundledVersion)"
         case RacklightTools.remove:
             toolsInstalled = false
             return "removed"

@@ -1,6 +1,6 @@
 # Security
 
-Hither sees and controls people's computers, so security problems get priority over
+Shellet sees and controls people's computers, so security problems get priority over
 everything else.
 
 ## Reporting a problem
@@ -18,7 +18,7 @@ unless you'd rather not be.
 - Connecting to a Mac without the user's credentials, or to a different Mac than the one
   they picked.
 - Weaknesses in how the VNC or SSH connections are set up or checked.
-- Problems in `hither-tool` (Hither Tools) that would let something else on the Mac
+- Problems in `shellet-tool` (Shellet Tools) that would let something else on the Mac
   misuse it.
 
 Bugs in macOS Screen Sharing or Remote Login themselves should go to Apple.

@@ -11,7 +11,7 @@ struct ProRequest: Identifiable {
 }
 
 extension View {
-    /// Shows the Hither Pro paywall as a sheet sized to its content.
+    /// Shows the Shellet Pro paywall as a sheet sized to its content.
     func proPaywall(_ request: Binding<ProRequest?>) -> some View {
         sheet(item: request) { request in
             ProPaywall(request: request)
@@ -19,7 +19,7 @@ extension View {
     }
 }
 
-/// The Hither Pro paywall. It leads with the feature they tapped and their own
+/// The Shellet Pro paywall. It leads with the feature they tapped and their own
 /// computer, then says what else Pro includes, the two plans, the button and the
 /// legal line. Prices, periods and currency all come from StoreKit.
 struct ProPaywall: View {
@@ -62,7 +62,7 @@ struct ProPaywall: View {
     private func content(_ p: SkinPalette) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                Text("Hither Pro")
+                Text("Shellet Pro")
                     .font(.system(.caption, design: .monospaced).weight(.bold))
                     .tracking(2)
                     .textCase(.uppercase)
@@ -195,7 +195,7 @@ struct ProPaywall: View {
             Button("Restore Purchases") {
                 Task {
                     await pro.restore()
-                    if !pro.isPro { problem = "No Hither Pro purchase was found for this Apple Account." }
+                    if !pro.isPro { problem = "No Shellet Pro purchase was found for this Apple Account." }
                 }
             }
             Link("Terms of Use", destination: Links.terms)
@@ -474,7 +474,7 @@ struct ProLockCard: View {
                         .font(.subheadline.weight(.heavy))
                         .textCase(p.uppercaseLabels ? .uppercase : nil)
                         .foregroundStyle(p.text)
-                    Text("Part of Hither Pro")
+                    Text("Part of Shellet Pro")
                         .font(.footnote)
                         .foregroundStyle(p.secondary)
                 }
@@ -489,12 +489,12 @@ struct ProLockCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(FeelPress())
-        .accessibilityHint("Shows Hither Pro")
+        .accessibilityHint("Shows Shellet Pro")
     }
 
     private var title: String {
         switch feature {
-        case .all: "Hither Pro"
+        case .all: "Shellet Pro"
         case .computers: "Add more computers"
         case .away: "Reach it from anywhere"
         case .dashboard: "Power, sound and brightness"
@@ -504,6 +504,6 @@ struct ProLockCard: View {
 }
 
 enum Links {
-    /// Apple's standard licence agreement, which Hither uses as its Terms of Use.
+    /// Apple's standard licence agreement, which Shellet uses as its Terms of Use.
     static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
 }

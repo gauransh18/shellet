@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds hither-tool (the Mac control tool in RacklightTool/) as a universal
-# macOS binary and writes it gzipped to $1/hither-tool.gz.
+# Builds shellet-tool (the Mac control tool in RacklightTool/) as a universal
+# macOS binary and writes it gzipped to $1/shellet-tool.gz.
 #
 # Run from the iOS app's build as a script phase: the iOS build's environment
 # (SDKROOT, deployment targets, …) would make swiftc build for the wrong platform,
@@ -25,12 +25,12 @@ for arch in arm64 x86_64; do
         -target "$arch-apple-macos12" \
         -module-name racklight_tool \
         "$root"/RacklightTool/*.swift \
-        -o "$work/hither-tool-$arch"
+        -o "$work/shellet-tool-$arch"
 done
 
-clean xcrun lipo -create "$work/hither-tool-arm64" "$work/hither-tool-x86_64" -output "$work/hither-tool"
-clean xcrun strip -x "$work/hither-tool"
-clean /usr/bin/codesign --force --sign - --identifier app.hither.tool "$work/hither-tool"
+clean xcrun lipo -create "$work/shellet-tool-arm64" "$work/shellet-tool-x86_64" -output "$work/shellet-tool"
+clean xcrun strip -x "$work/shellet-tool"
+clean /usr/bin/codesign --force --sign - --identifier app.shellet.tool "$work/shellet-tool"
 
 mkdir -p "$out_dir"
-gzip -9 -n -c "$work/hither-tool" > "$out_dir/hither-tool.gz"
+gzip -9 -n -c "$work/shellet-tool" > "$out_dir/shellet-tool.gz"

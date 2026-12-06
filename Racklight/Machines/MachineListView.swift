@@ -129,7 +129,7 @@ struct MachineListView: View {
         editor = EditorRequest(mode: .add, machine: Machine(name: "", host: ""))
     }
 
-    /// The free version keeps one computer; another one opens Hither Pro instead.
+    /// The free version keeps one computer; another one opens Shellet Pro instead.
     private func canAddAnother() -> Bool {
         guard !pro.isPro, let first = store.machines.first else { return true }
         Haptics.open()

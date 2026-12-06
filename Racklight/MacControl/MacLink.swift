@@ -22,7 +22,7 @@ enum MacLinkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .hostKeyChanged:
-            "This Mac's identity changed since you last connected. Hither stopped in case someone is pretending to be it. If you reinstalled macOS, remove the computer and add it again."
+            "This Mac's identity changed since you last connected. Shellet stopped in case someone is pretending to be it. If you reinstalled macOS, remove the computer and add it again."
         case .badLogin:
             "The Mac didn't accept that account name or password for Remote Login."
         case .unreachable:

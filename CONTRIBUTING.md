@@ -1,4 +1,4 @@
-# Contributing to Hither
+# Contributing to Shellet
 
 Thanks for helping. This page covers how to get set up, what a good change looks like,
 and the one-time agreement every pull request needs.
@@ -54,7 +54,7 @@ purchases work locally without App Store Connect.
   needs to be made in each skin. Check all six.
 - **Motion:** use the shared timings in `Racklight/App/Feel.swift` rather than new
   durations, and respect Reduce Motion.
-- **Names:** everything people see says "Hither". Internal names (target, folders,
+- **Names:** everything people see says "Shellet". Internal names (target, folders,
   bundle ID, Keychain service, settings keys) stay "Racklight"; changing them would wipe
   users' saved Macs and passwords.
 
@@ -63,7 +63,7 @@ purchases work locally without App Store Connect.
 - Plain words, short sentences, no exclamation marks in the interface.
 - Say what happened and what to do next: "Couldn't reach the Mac. Check it's awake and on
   the same network."
-- Make Hither its own thing. Don't copy another remote-desktop app's screens, wording or
+- Make Shellet its own thing. Don't copy another remote-desktop app's screens, wording or
   icons.
 
 ## Pull requests
@@ -80,7 +80,7 @@ purchases work locally without App Store Connect.
 Before your first pull request is merged, you'll be asked to sign the [CLA](CLA.md) by
 leaving a comment on the pull request. It's one time only.
 
-The CLA lets Hither ship your contribution in the App Store version, which the GPL alone
+The CLA lets Shellet ship your contribution in the App Store version, which the GPL alone
 may not allow, and that version is what pays for the project. You keep the copyright to
 your work, and your contribution stays available to everyone under the GPL.
 

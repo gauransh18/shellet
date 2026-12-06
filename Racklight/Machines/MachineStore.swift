@@ -18,7 +18,7 @@ final class MachineStore {
     private(set) var status: [Machine.ID: Status] = [:]
     private(set) var routes: [Machine.ID: Route] = [:]
     private(set) var isChecking = false
-    /// Away-from-home addresses are part of Hither Pro; without it only home is tried.
+    /// Away-from-home addresses are part of Shellet Pro; without it only home is tried.
     var allowsAway = true
 
     @ObservationIgnored private let fileURL: URL

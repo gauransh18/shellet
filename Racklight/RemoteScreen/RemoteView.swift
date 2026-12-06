@@ -530,7 +530,7 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                 .buttonStyle(PaletteTileButtonStyle(palette: p, tint: p.danger))
 
                 // The sections, in this computer's saved order.
-                // The Mac's own controls are part of Hither Pro.
+                // The Mac's own controls are part of Shellet Pro.
                 let shown = layout.visible(isMac: isMac)
                 let visible = pro.isPro ? shown : shown.filter { !$0.isMacOnly }
                 let firstMacPart = visible.first(where: MacControlsSection.parts.contains)
@@ -605,7 +605,7 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
         }
         .task(id: pro.isPro) {
             // Connect Remote Login once, in the background, with the session's account.
-            // The Mac's controls are part of Hither Pro: no connection without it.
+            // The Mac's controls are part of Shellet Pro: no connection without it.
             guard pro.isPro, controls == nil, var machine, machine.kind == .mac else { return }
             // Same address the screen came in on, so controls work over Tailscale too.
             if let host = session.controlCredentials?.host { machine.host = host }

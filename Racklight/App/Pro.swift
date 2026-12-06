@@ -2,8 +2,8 @@ import StoreKit
 import SwiftUI
 import Observation
 
-/// Hither Pro: more than one computer, away-from-home access, the dashboard and every
-/// look. Sold in the App Store build only. Hither is open source, and a copy built from
+/// Shellet Pro: more than one computer, away-from-home access, the dashboard and every
+/// look. Sold in the App Store build only. Shellet is open source, and a copy built from
 /// the source (any Debug build, or a Release build under another bundle ID) has every
 /// feature, with no flag to set.
 ///

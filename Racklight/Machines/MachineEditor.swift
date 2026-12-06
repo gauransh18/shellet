@@ -152,14 +152,14 @@ struct MachineEditor: View {
         if pro.isPro {
             awayFields
         } else {
-            // Part of Hither Pro: the row opens the paywall, led by this computer.
+            // Part of Shellet Pro: the row opens the paywall, led by this computer.
             Section {
                 Button {
                     Haptics.open()
                     proRequest = ProRequest(feature: .away, machine: draft.name.isEmpty ? nil : draft)
                 } label: {
                     LabeledContent {
-                        Text("Hither Pro")
+                        Text("Shellet Pro")
                     } label: {
                         Label("Reach it from anywhere", systemImage: "globe")
                     }
@@ -167,7 +167,7 @@ struct MachineEditor: View {
             } header: {
                 skin.editorHeader("Away from home")
             } footer: {
-                Text("With Hither Pro, Hither reaches this computer through Tailscale when you're away from home.")
+                Text("With Shellet Pro, Shellet reaches this computer through Tailscale when you're away from home.")
             }
             .listRowBackground(skin.editorRowBackground)
         }
@@ -212,7 +212,7 @@ struct MachineEditor: View {
             return "Couldn't find it. Open Tailscale on the Mac and copy its address, or check the Mac is signed in to the same Tailscale account."
         }
         if tailscaleOn {
-            return "Tailscale is on. When the address above doesn't answer, Hither uses this one, so you can reach the Mac from anywhere."
+            return "Tailscale is on. When the address above doesn't answer, Shellet uses this one, so you can reach the Mac from anywhere."
         }
         return "To reach this computer from anywhere, install Tailscale on it and on this iPhone, and sign both in to the same account. Then add its Tailscale address here."
     }

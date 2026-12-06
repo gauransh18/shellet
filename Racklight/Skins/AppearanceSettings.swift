@@ -19,7 +19,7 @@ struct AppearanceSettings: View {
     @State private var managingSubscription = false
     @State private var restoring = false
 
-    /// The look in use: without Hither Pro, the default one.
+    /// The look in use: without Shellet Pro, the default one.
     private var skin: Skin { pro.isPro ? chosenSkin : .default }
 
     var body: some View {
@@ -107,7 +107,7 @@ struct AppearanceSettings: View {
                         Haptics.open()
                         showingTutorial = true
                     } label: {
-                        Label("How to use Hither", systemImage: "questionmark.circle")
+                        Label("How to use Shellet", systemImage: "questionmark.circle")
                     }
                 } header: {
                     Text("Help")
@@ -150,7 +150,7 @@ struct AppearanceSettings: View {
 }
 
 extension AppearanceSettings {
-    /// Hither Pro: what this Apple Account has, or the way to it.
+    /// Shellet Pro: what this Apple Account has, or the way to it.
     @ViewBuilder
     var proSection: some View {
         Section {
@@ -159,7 +159,7 @@ extension AppearanceSettings {
                 LabeledContent {
                     Text("Lifetime")
                 } label: {
-                    Label("Hither Pro", systemImage: "checkmark.seal")
+                    Label("Shellet Pro", systemImage: "checkmark.seal")
                 }
             case .yearly(let renews, let willRenew):
                 LabeledContent {
@@ -169,7 +169,7 @@ extension AppearanceSettings {
                         Text("Yearly")
                     }
                 } label: {
-                    Label("Hither Pro", systemImage: "checkmark.seal")
+                    Label("Shellet Pro", systemImage: "checkmark.seal")
                 }
                 Button("Manage Subscription") { managingSubscription = true }
             case nil:
@@ -182,7 +182,7 @@ extension AppearanceSettings {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
                     } label: {
-                        Label("Get Hither Pro", systemImage: "sparkles")
+                        Label("Get Shellet Pro", systemImage: "sparkles")
                     }
                 }
                 Button {
@@ -217,7 +217,7 @@ struct ThemePicker: View {
     @Environment(ProStore.self) private var pro
     @State private var proRequest: ProRequest?
 
-    /// Without Hither Pro, the default look is the one in use.
+    /// Without Shellet Pro, the default look is the one in use.
     private var inUse: Skin { pro.isPro ? selection : .default }
 
     var body: some View {
@@ -305,7 +305,7 @@ private struct SkinOption: View {
         }
         .buttonStyle(FeelPress(size: .large))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(skin.name). \(skin.summary)\(isLocked ? ". Part of Hither Pro." : "")")
+        .accessibilityLabel("\(skin.name). \(skin.summary)\(isLocked ? ". Part of Shellet Pro." : "")")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

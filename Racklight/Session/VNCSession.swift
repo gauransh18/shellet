@@ -249,7 +249,7 @@ final class VNCSession {
             if case .cancelled = reason { return nil }
             return "Couldn't reach \(machineName). Check that it's on, on this network, and that Screen Sharing or its VNC server is turned on."
         case .protocol:
-            return "\(machineName) answered in a way Hither doesn't understand. (\(vncError.localizedDescription))"
+            return "\(machineName) answered in a way Shellet doesn't understand. (\(vncError.localizedDescription))"
         @unknown default:
             return vncError.localizedDescription
         }

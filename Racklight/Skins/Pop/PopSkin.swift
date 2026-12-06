@@ -298,7 +298,7 @@ enum Pop {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     Mascot(pose: .hello, size: 48, arrives: false)
-                    Text("Hither")
+                    Text("Shellet")
                         .font(rounded(40, weight: .black))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)

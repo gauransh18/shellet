@@ -32,7 +32,7 @@ struct RootView: View {
     /// Once per launch, over the app (which loads underneath, so it costs no time).
     @State private var showSplash = !SplashView.isDisabled
 
-    /// Every look but the default is part of Hither Pro. A choice made while Pro was
+    /// Every look but the default is part of Shellet Pro. A choice made while Pro was
     /// active is kept, and comes back if Pro does.
     private var skin: Skin { pro.isPro ? chosenSkin : .default }
 

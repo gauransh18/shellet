@@ -1,6 +1,6 @@
 # Third-party notices
 
-Hither is built on the open-source packages below. Swift Package Manager fetches them
+Shellet is built on the open-source packages below. Swift Package Manager fetches them
 at build time; none of their code is copied into this repository. Builds of the app
 include them, so their licences and notices travel with every build.
 

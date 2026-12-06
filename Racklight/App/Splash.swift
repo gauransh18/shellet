@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The first second of Hither. The crab scuttles in sideways from the edge, lands with
-/// a little hop and waves, while the name settles under it ("hither": to this place).
+/// The first second of Shellet. The crab scuttles in sideways from the edge, lands with
+/// a little hop and waves, while the name settles under it (its shell is the computer).
 /// Then its computer screen lights up and opens outward to show the app, which has been
 /// loading underneath the whole time.
 ///
@@ -65,7 +65,7 @@ struct SplashView: View {
     private func lockup(travel: CGFloat) -> some View {
         VStack(spacing: 6) {
             crab(travel: travel)
-            Text("Hither")
+            Text("Shellet")
                 .font(.system(size: 44, weight: .heavy, design: .rounded))
                 .tracking(-0.8)
                 .foregroundStyle(Self.ink)

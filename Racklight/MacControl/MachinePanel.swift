@@ -88,7 +88,7 @@ struct MachinePanel: View {
         }
         .proPaywall($proRequest)
         .task(id: pro.isPro) {
-            // The controls are part of Hither Pro: no Remote Login connection without it.
+            // The controls are part of Shellet Pro: no Remote Login connection without it.
             guard pro.isPro else { return }
             #if DEBUG
             // Canned data needs no password: skip the Keychain and Face ID.
@@ -356,7 +356,7 @@ struct MacControlsSection: View {
             .animation(Feel.swap, value: volume.level == nil)
 
             if soundNeedsTools {
-                toolsOffer(p, "To choose where the Mac plays sound from here, install Hither Tools on it.")
+                toolsOffer(p, "To choose where the Mac plays sound from here, install Shellet Tools on it.")
             } else if controls.audioTool == .unavailable && controls.volume?.level == nil {
                 Text("To switch where the sound plays from here, install Xcode's Command Line Tools on the Mac (xcode-select --install) or SwitchAudioSource (brew install switchaudio-osx).")
                     .font(.caption)
@@ -392,8 +392,8 @@ struct MacControlsSection: View {
 
             if brightnessNeedsTools || (controls.toolsOutdated && controls.toolsChecked) {
                 toolsOffer(p, controls.toolsOutdated
-                           ? "A newer Hither Tools comes with this version of Hither."
-                           : "To set this Mac's built-in display and monitors from here, install Hither Tools on it.")
+                           ? "A newer Shellet Tools comes with this version of Shellet."
+                           : "To set this Mac's built-in display and monitors from here, install Shellet Tools on it.")
             } else if controls.toolsChecked {
                 toolsFooter(p)
             }
@@ -418,7 +418,7 @@ struct MacControlsSection: View {
             Label(reason, systemImage: "wrench.and.screwdriver")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(p.text)
-            Text("Hither copies a small tool (\(RacklightTools.archiveSize)) to ~/Library/Application Support/Hither on the Mac. No admin password, nothing running in the background: it runs only when Hither asks, and you can remove it here.")
+            Text("Shellet copies a small tool (\(RacklightTools.archiveSize)) to ~/Library/Application Support/Shellet on the Mac. No admin password, nothing running in the background: it runs only when Shellet asks, and you can remove it here.")
                 .font(.caption)
                 .foregroundStyle(p.secondary)
             Button {
@@ -426,7 +426,7 @@ struct MacControlsSection: View {
                 Task { await controls.installTools() }
             } label: {
                 Label(controls.isInstallingTools ? "Installing…"
-                      : controls.toolsVersion == nil ? "Install Hither Tools" : "Update Hither Tools",
+                      : controls.toolsVersion == nil ? "Install Shellet Tools" : "Update Shellet Tools",
                       systemImage: "arrow.down.circle")
                     .labelStyle(WideLabel())
             }
@@ -443,7 +443,7 @@ struct MacControlsSection: View {
     private func toolsFooter(_ p: SkinPalette) -> some View {
         HStack(spacing: 8) {
             if controls.toolsVersion != nil {
-                Label("Using Hither Tools on this Mac", systemImage: "checkmark.seal")
+                Label("Using Shellet Tools on this Mac", systemImage: "checkmark.seal")
                     .font(.caption)
                     .foregroundStyle(p.secondary)
                 Spacer(minLength: 8)
@@ -457,9 +457,9 @@ struct MacControlsSection: View {
                         .frame(width: 32, height: 28)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Hither Tools options")
+                .accessibilityLabel("Shellet Tools options")
             } else {
-                Label("Faster controls with Hither Tools (\(RacklightTools.archiveSize), removable)", systemImage: "wrench.and.screwdriver")
+                Label("Faster controls with Shellet Tools (\(RacklightTools.archiveSize), removable)", systemImage: "wrench.and.screwdriver")
                     .font(.caption)
                     .foregroundStyle(p.secondary)
                 Spacer(minLength: 8)

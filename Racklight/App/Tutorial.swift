@@ -199,14 +199,14 @@ struct TutorialView: View {
     private func screenSharing(_ p: SkinPalette) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             title("Turn on Screen Sharing", p)
-            support("This lets Hither see and control your Mac's screen.", p)
+            support("This lets Shellet see and control your Mac's screen.", p)
             steps(["On your Mac, open System Settings › General › Sharing.",
                    "Turn on Screen Sharing."], p)
             support("When you connect, you sign in with your Mac's username and password.", p, small: true)
             liveCard(p) {
                 if scanner.screenSharing.isEmpty {
                     searching("Looking for your Mac on this Wi-Fi…",
-                              note: "If your iPhone asks to find devices on your network, tap Allow, so Hither can see your Mac.", p)
+                              note: "If your iPhone asks to find devices on your network, tap Allow, so Shellet can see your Mac.", p)
                 } else {
                     ForEach(scanner.screenSharing, id: \.self) { name in
                         found(name, "Screen Sharing is on", p)
@@ -230,7 +230,7 @@ struct TutorialView: View {
             }
             support("It unlocks the Dashboard: brightness, volume, sound output, battery, sleep and restart. The screen and trackpad work without it.", p)
             steps(["In the same Sharing settings, turn on Remote Login."], p)
-            support("For monitor brightness and switching speakers, the Dashboard can later install Hither Tools on your Mac. It's small, and you can remove it any time.", p, small: true)
+            support("For monitor brightness and switching speakers, the Dashboard can later install Shellet Tools on your Mac. It's small, and you can remove it any time.", p, small: true)
             liveCard(p) {
                 if scanner.screenSharing.isEmpty && scanner.remoteLogin.isEmpty {
                     searching("Looking for your Mac…", note: nil, p)
@@ -379,7 +379,7 @@ struct TutorialView: View {
     private func liveCard<Content: View>(_ p: SkinPalette, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if scanner.denied {
-                Text("Hither can't look on your network. Turn on Local Network for Hither in Settings › Privacy & Security.")
+                Text("Shellet can't look on your network. Turn on Local Network for Shellet in Settings › Privacy & Security.")
                     .font(.footnote)
                     .foregroundStyle(p.danger)
                     .fixedSize(horizontal: false, vertical: true)

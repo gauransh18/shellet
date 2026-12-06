@@ -195,7 +195,7 @@ extension Console {
                 HStack(alignment: .top, spacing: 10) {
                     Mascot(pose: .hello, size: 54, arrives: false)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Hither").macro(46)
+                        Text("Shellet").macro(46)
                             .foregroundStyle(Theme.phosphor)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)

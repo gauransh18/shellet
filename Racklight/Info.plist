@@ -25,7 +25,7 @@
 		<string>_ssh._tcp</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Hither uses Face ID to unlock the passwords you saved for your computers.</string>
+	<string>Shellet uses Face ID to unlock the passwords you saved for your computers.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

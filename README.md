@@ -1,24 +1,24 @@
 <p align="center">
-  <img src="Racklight/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="128" alt="Hither app icon: a hermit crab whose shell is a small retro computer">
+  <img src="Racklight/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="128" alt="Shellet app icon: a hermit crab whose shell is a small retro computer">
 </p>
 
-<h1 align="center">Hither</h1>
+<h1 align="center">Shellet</h1>
 
 <p align="center">Your Macs, from your iPhone and iPad.</p>
 
-Hither shows your Mac's screen on your iPhone or iPad, turns the phone into a trackpad
+Shellet shows your Mac's screen on your iPhone or iPad, turns the phone into a trackpad
 and keyboard, and gives you the controls you'd otherwise walk over for: volume,
 brightness, sleep, restart. It talks straight to the Mac with what macOS already has,
 so there's no account, no cloud service and nothing you have to install on the Mac.
 
-Hither is free software under the GPLv3. For now you get it by building it yourself
+Shellet is free software under the GPLv3. For now you get it by building it yourself
 with Xcode (below), and everything is free. An App Store version comes later.
 
 <p align="center">
-  <img src="docs/images/splash.gif" width="220" alt="Hither opening: the crab walks in, waves, its screen lights up and the app opens out of it">
+  <img src="docs/images/splash.gif" width="220" alt="Shellet opening: the crab walks in, waves, its screen lights up and the app opens out of it">
 </p>
 
-![Hither in four screens: the Console look's list of computers, a Mac's dashboard with power, sound and brightness, and the Paper and Hello looks](docs/images/screens.png)
+![Shellet in four screens: the Console look's list of computers, a Mac's dashboard with power, sound and brightness, and the Paper and Hello looks](docs/images/screens.png)
 
 ## What it does
 
@@ -28,7 +28,7 @@ with Xcode (below), and everything is free. An App Store version comes later.
   and modifier keys.
 - **Dashboard:** power, sleep, volume, battery, Bluetooth and opening apps, over SSH
   using macOS Remote Login.
-- **Hither Tools** (optional, installed from the app with one tap): brightness and
+- **Shellet Tools** (optional, installed from the app with one tap): brightness and
   speaker volume on external displays, and switching audio output.
 - **Away from home:** works over [Tailscale](https://tailscale.com), so your Macs stay
   on your own network.
@@ -42,7 +42,7 @@ Yes. Everything in this repository is free when you build it yourself, and it st
 way.
 
 The App Store version, when it comes, will be free for one computer at home, with an
-optional Hither Pro upgrade (every computer, away access, the dashboard, every look) to
+optional Shellet Pro upgrade (every computer, away access, the dashboard, every look) to
 pay for development. That only applies to the App Store build: copies built from this
 repository have every Pro feature unlocked (see `ProStore.sellsPro` in
 `Racklight/App/Pro.swift`).
@@ -58,7 +58,7 @@ The app's tutorial walks through this on first launch.
 
 ## Build it
 
-You need a Mac with a recent Xcode (Hither is built with Xcode 27), an iPhone or iPad on
+You need a Mac with a recent Xcode (Shellet is built with Xcode 27), an iPhone or iPad on
 iOS 17 or later, and
 [XcodeGen](https://github.com/yonaskolb/XcodeGen). A free Apple ID is enough.
 
@@ -76,7 +76,7 @@ iOS 17 or later, and
 
    Then open `Config/Local.xcconfig` and fill in two lines: your team ID (Xcode →
    Settings → Accounts → your Apple ID) and a bundle ID of your own, like
-   `com.yourname.hither`. The file is gitignored.
+   `com.yourname.shellet`. The file is gitignored.
 
 3. Generate the project and open it:
 
@@ -107,9 +107,9 @@ and connecting can take 20 seconds; in Release it takes about 1.6.
 
 ### Names in the code
 
-The project started as Racklight, and the internal names stayed: the target, folders,
+The project started as Racklight (and was briefly called Hither), and the internal names stayed: the target, folders,
 bundle ID (`app.racklight.spike`) and Keychain service. Changing them would wipe saved
-Macs and passwords for existing users. Everything people see says Hither.
+Macs and passwords for existing users. Everything people see says Shellet.
 
 ## Project layout
 
@@ -121,7 +121,7 @@ Macs and passwords for existing users. Everything people see says Hither.
 | `Racklight/RemoteScreen` | Remote screen view, trackpad, keyboard, dictation |
 | `Racklight/MacControl` | The dashboard and the SSH commands behind it |
 | `Racklight/Skins` | The six looks |
-| `RacklightTool` | `hither-tool`, the small Mac helper behind Hither Tools |
+| `RacklightTool` | `shellet-tool`, the small Mac helper behind Shellet Tools |
 | `scripts` | Build helpers |
 | `design-archive` | Earlier design explorations, kept for reference |
 
@@ -135,14 +135,14 @@ What's planned: [ROADMAP.md](ROADMAP.md).
 
 ## Licence
 
-Hither is free software: you can redistribute it and modify it under the terms of the
+Shellet is free software: you can redistribute it and modify it under the terms of the
 [GNU General Public License v3](LICENSE).
 
-The Hither name, icon and mascot are not covered by that licence. Forks are welcome under
+The Shellet name, icon and mascot are not covered by that licence. Forks are welcome under
 their own name and art; see [TRADEMARKS.md](TRADEMARKS.md).
 
-Hither is built on RoyalVNCKit, Citadel, SwiftNIO and other open-source packages; see
+Shellet is built on RoyalVNCKit, Citadel, SwiftNIO and other open-source packages; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Privacy: [PRIVACY.md](PRIVACY.md).
 
-Hither is an independent project and is not affiliated with Apple. Mac, macOS, iPhone and
+Shellet is an independent project and is not affiliated with Apple. Mac, macOS, iPhone and
 iPad are trademarks of Apple Inc.

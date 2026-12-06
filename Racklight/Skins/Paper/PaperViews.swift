@@ -183,7 +183,7 @@ extension Paper {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     Mascot(pose: .hello, size: 46, arrives: false)
-                    Text("Hither")
+                    Text("Shellet")
                         .font(.system(size: 40, weight: .semibold, design: .serif))
                         .tracking(-1.2)
                         .foregroundStyle(Theme.ink)

@@ -375,7 +375,7 @@ enum Hello {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 10) {
                     Mascot(pose: .hello, size: 42, arrives: false)
-                    Text("Hither")
+                    Text("Shellet")
                         .font(rounded(34, weight: .bold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)

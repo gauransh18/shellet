@@ -58,10 +58,10 @@ final class Dictation {
         #endif
 
         guard await Self.speechAllowed() else {
-            return fail("Speech recognition is off for Hither. Turn it on in Settings › Privacy & Security › Speech Recognition.", run: thisRun)
+            return fail("Speech recognition is off for Shellet. Turn it on in Settings › Privacy & Security › Speech Recognition.", run: thisRun)
         }
         guard await AVAudioApplication.requestRecordPermission() else {
-            return fail("Hither can't use the microphone. Turn it on in Settings › Privacy & Security › Microphone.", run: thisRun)
+            return fail("Shellet can't use the microphone. Turn it on in Settings › Privacy & Security › Microphone.", run: thisRun)
         }
         // Cancelled while the permission prompts were up.
         guard run == thisRun, phase == .starting else { return }

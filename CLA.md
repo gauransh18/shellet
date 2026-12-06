@@ -1,8 +1,8 @@
 <!-- Draft written for the project, not by a lawyer. Have it reviewed before the repository goes public. -->
 
-# Hither Individual Contributor Licence Agreement
+# Shellet Individual Contributor Licence Agreement
 
-Thank you for contributing to Hither (the "Project"), maintained by Gauransh Sharma (the
+Thank you for contributing to Shellet (the "Project"), maintained by Gauransh Sharma (the
 "Maintainer"). This agreement says what rights you give the Maintainer in the work you
 contribute. You keep the copyright to your work. Read it before you sign.
 

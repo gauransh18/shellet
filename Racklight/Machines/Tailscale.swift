@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// Reaching a Mac away from home through Tailscale. Hither doesn't run Tailscale
+/// Reaching a Mac away from home through Tailscale. Shellet doesn't run Tailscale
 /// itself: the Tailscale app on this iPhone does, and its addresses work like any
 /// other. This only notices when it's on and helps find a Mac's Tailscale address.
 enum Tailscale {

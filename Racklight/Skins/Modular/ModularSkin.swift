@@ -360,7 +360,7 @@ enum Modular {
                     HStack(alignment: .top, spacing: 10) {
                         Mascot(pose: .hello, size: 44, arrives: false)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Hither").font(silkscreen(30, weight: .black)).textCase(.uppercase)
+                            Text("Shellet").font(silkscreen(30, weight: .black)).textCase(.uppercase)
                                 .foregroundStyle(Theme.ink)
                                 .accessibilityAddTraits(.isHeader)
                             Text("Remote module system · Mk I").font(silkscreen(10, weight: .bold)).tracking(1.2)

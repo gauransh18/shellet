@@ -264,7 +264,7 @@ extension Neon {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
                     Mascot(pose: .hello, size: 44, arrives: false)
-                    Text("Hither")
+                    Text("Shellet")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .tracking(-0.8)
                         .foregroundStyle(LinearGradient(colors: [.white, .white.opacity(0.7)],

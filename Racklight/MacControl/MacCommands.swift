@@ -634,17 +634,17 @@ enum RacklightTools {
     static let bundledVersion = 1
 
     /// The folder, relative to the home folder (for SFTP).
-    static let folder = "Library/Application Support/Hither"
+    static let folder = "Library/Application Support/Shellet"
     /// The tool's path for the shell, quoted.
-    static let path = #""$HOME/Library/Application Support/Hither/hither-tool""#
+    static let path = #""$HOME/Library/Application Support/Shellet/shellet-tool""#
 
     static var archive: Data? {
-        Bundle.main.url(forResource: "hither-tool", withExtension: "gz").flatMap { try? Data(contentsOf: $0) }
+        Bundle.main.url(forResource: "shellet-tool", withExtension: "gz").flatMap { try? Data(contentsOf: $0) }
     }
 
     /// "52 KB", for the install offer.
     static let archiveSize: String = {
-        let bytes = Bundle.main.url(forResource: "hither-tool", withExtension: "gz")
+        let bytes = Bundle.main.url(forResource: "shellet-tool", withExtension: "gz")
             .flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }()
@@ -655,28 +655,28 @@ enum RacklightTools {
         "T=\(path)\nif [ -x \"$T\" ]; then\n\(command)\nelse\n\(fallback)\nfi"
     }
 
-    /// Prints "hither-tool N", or "none".
+    /// Prints "shellet-tool N", or "none".
     static let status = "T=\(path); if [ -x \"$T\" ]; then \"$T\" version 2>/dev/null || echo broken; else echo none; fi"
 
-    /// Also clears out the copy from when the app was called Racklight.
-    static let prepare = #"( cd "$HOME/Library/Application Support/Racklight" 2>/dev/null && rm -f racklight-tool .racklight-tool .racklight-tool.gz; rmdir "$HOME/Library/Application Support/Racklight" ) 2>/dev/null; mkdir -p "$HOME/Library/Application Support/Hither" && echo ready"#
+    /// Also clears out the copies from when the app was called Racklight, then Hither.
+    static let prepare = #"( cd "$HOME/Library/Application Support/Racklight" 2>/dev/null && rm -f racklight-tool .racklight-tool .racklight-tool.gz; rmdir "$HOME/Library/Application Support/Racklight" ) 2>/dev/null; ( cd "$HOME/Library/Application Support/Hither" 2>/dev/null && rm -f hither-tool .hither-tool .hither-tool.gz; rmdir "$HOME/Library/Application Support/Hither" ) 2>/dev/null; mkdir -p "$HOME/Library/Application Support/Shellet" && echo ready"#
 
-    /// After the archive is uploaded as .hither-tool.gz: unpack beside the old
+    /// After the archive is uploaded as .shellet-tool.gz: unpack beside the old
     /// copy, then swap it in with a rename. Never rewrite a binary in place: on
     /// Apple silicon the kernel would kill it for a stale code signature.
     static let finish = #"""
-    cd "$HOME/Library/Application Support/Hither" && gunzip -f .hither-tool.gz && chmod 755 .hither-tool && mv -f .hither-tool hither-tool && ./hither-tool version
+    cd "$HOME/Library/Application Support/Shellet" && gunzip -f .shellet-tool.gz && chmod 755 .shellet-tool && mv -f .shellet-tool shellet-tool && ./shellet-tool version
     """#
 
     static let remove = #"""
-    ( cd "$HOME/Library/Application Support/Racklight" 2>/dev/null && rm -f racklight-tool .racklight-tool .racklight-tool.gz; rmdir "$HOME/Library/Application Support/Racklight" ) 2>/dev/null; cd "$HOME/Library/Application Support/Hither" 2>/dev/null && rm -f hither-tool .hither-tool .hither-tool.gz; rmdir "$HOME/Library/Application Support/Hither" 2>/dev/null; echo removed
+    ( cd "$HOME/Library/Application Support/Racklight" 2>/dev/null && rm -f racklight-tool .racklight-tool .racklight-tool.gz; rmdir "$HOME/Library/Application Support/Racklight" ) 2>/dev/null; ( cd "$HOME/Library/Application Support/Hither" 2>/dev/null && rm -f hither-tool .hither-tool .hither-tool.gz; rmdir "$HOME/Library/Application Support/Hither" ) 2>/dev/null; cd "$HOME/Library/Application Support/Shellet" 2>/dev/null && rm -f shellet-tool .shellet-tool .shellet-tool.gz; rmdir "$HOME/Library/Application Support/Shellet" 2>/dev/null; echo removed
     """#
 
     /// The installed version from `status` or `finish` output.
     static func parseVersion(_ text: String) -> Int? {
         text.split(separator: "\n").lazy.compactMap { line -> Int? in
             let parts = line.split(separator: " ")
-            guard parts.count == 2, parts[0] == "hither-tool" else { return nil }
+            guard parts.count == 2, parts[0] == "shellet-tool" else { return nil }
             return Int(parts[1])
         }.first
     }
