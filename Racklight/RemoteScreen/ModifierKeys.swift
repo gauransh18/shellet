@@ -28,15 +28,19 @@ enum MacModifier: String, CaseIterable, Identifiable {
     var title: String { rawValue.capitalized }
 }
 
-/// ⌃ ⌥ ⇧ ⌘ and Tab, above the keys. Tap a modifier for the next key or click
+/// fn, ⌃ ⌥ ⇧ ⌘ and Tab, above the keys. Tap a modifier for the next key or click
 /// (it lights up); double-tap to hold it down until you tap it again (it fills).
 /// Held modifiers stay down on the Mac, so they work with the keyboard, the
 /// trackpad, touches on the screen and the gesture buttons alike.
+///
+/// fn turns the row over to F1 to F12, by the same rule: once for one key, double-tap
+/// to keep them. Modifiers that are on still apply, so ⌘ then F3 is ⌘F3.
 struct ModifierRow: View {
     let session: VNCSession
 
     @Environment(\.skin) private var skin
     @State private var lastTap: [MacModifier: Date] = [:]
+    @State private var fn = FnLatch()
 
     var body: some View {
         let p = skin.palette
@@ -49,35 +53,91 @@ struct ModifierRow: View {
                     .transition(.opacity)
             }
             HStack(spacing: 6) {
-                ForEach(MacModifier.allCases) { modifier in
-                    let hold = session.heldModifiers[modifier]
-                    Button {
-                        tap(modifier)
-                    } label: {
-                        VStack(spacing: 1) {
-                            Text(modifier.symbol).font(.system(size: 16, weight: .semibold))
-                            Text(modifier.rawValue).font(.system(size: 9, weight: .medium))
-                        }
-                    }
-                    .buttonStyle(ModifierKeyStyle(palette: p, hold: hold))
-                    .accessibilityLabel(modifier.title)
-                    .accessibilityValue(hold == .locked ? "Held" : hold == .once ? "On for the next key" : "")
-                    .accessibilityHint("Tap for the next key or click. Double-tap to hold it down.")
+                fnKey(p)
+                FlipStack(flipped: fn.isOn) {
+                    modifierKeys(p)
+                } back: {
+                    functionKeys(p)
                 }
-                Button {
-                    Haptics.key()
-                    session.press([.tab])
-                } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: "arrow.right.to.line").font(.system(size: 14, weight: .semibold))
-                        Text("tab").font(.system(size: 9, weight: .medium))
-                    }
-                }
-                .buttonStyle(ModifierKeyStyle(palette: p, hold: nil))
-                .accessibilityLabel("Tab")
             }
         }
         .animation(Feel.swap, value: hint)
+    }
+
+    private func fnKey(_ p: SkinPalette) -> some View {
+        Button {
+            Haptics.choice()
+            fn.tap()
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: "globe").font(.system(size: 14, weight: .semibold))
+                Text("fn").font(.system(size: 9, weight: .medium))
+            }
+        }
+        .buttonStyle(ModifierKeyStyle(palette: p, hold: fn.state == .locked ? .locked : fn.isOn ? .once : nil))
+        .frame(maxWidth: 52)
+        .accessibilityLabel("Function keys")
+        .accessibilityValue(fn.state == .locked ? "Showing" : fn.isOn ? "Showing for one key" : "Hidden")
+        .accessibilityHint("Tap for one function key. Double-tap to keep them.")
+    }
+
+    /// F1 to F12, scrolling sideways, with a soft edge where they run on.
+    private func functionKeys(_ p: SkinPalette) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(FunctionKey.allCases) { f in
+                    Button {
+                        Haptics.key()
+                        session.press([f.vncKey])
+                        fn.used()
+                    } label: {
+                        Text(f.title).font(.system(size: 15, weight: .semibold, design: .rounded))
+                    }
+                    .buttonStyle(ModifierKeyStyle(palette: p, hold: nil))
+                    .frame(width: 48)
+                    .accessibilityLabel(f.title)
+                }
+            }
+            .padding(.trailing, 20)
+        }
+        .mask {
+            HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 24)
+            }
+        }
+    }
+
+    private func modifierKeys(_ p: SkinPalette) -> some View {
+        HStack(spacing: 6) {
+            ForEach(MacModifier.allCases) { modifier in
+                let hold = session.heldModifiers[modifier]
+                Button {
+                    tap(modifier)
+                } label: {
+                    VStack(spacing: 1) {
+                        Text(modifier.symbol).font(.system(size: 16, weight: .semibold))
+                        Text(modifier.rawValue).font(.system(size: 9, weight: .medium))
+                    }
+                }
+                .buttonStyle(ModifierKeyStyle(palette: p, hold: hold))
+                .accessibilityLabel(modifier.title)
+                .accessibilityValue(hold == .locked ? "Held" : hold == .once ? "On for the next key" : "")
+                .accessibilityHint("Tap for the next key or click. Double-tap to hold it down.")
+            }
+            Button {
+                Haptics.key()
+                session.press([.tab])
+            } label: {
+                VStack(spacing: 1) {
+                    Image(systemName: "arrow.right.to.line").font(.system(size: 14, weight: .semibold))
+                    Text("tab").font(.system(size: 9, weight: .medium))
+                }
+            }
+            .buttonStyle(ModifierKeyStyle(palette: p, hold: nil))
+            .accessibilityLabel("Tab")
+        }
     }
 
     /// Says what the lit keys will do, while any is on.
@@ -86,6 +146,11 @@ struct ModifierRow: View {
             MacModifier.allCases.filter { session.heldModifiers[$0] == hold }.map(\.symbol).joined()
         }
         let once = symbols(.once), locked = symbols(.locked)
+        if fn.isOn {
+            let held = once + locked
+            let keys = held.isEmpty ? "F-keys" : "\(held) with F-keys"
+            return fn.state == .locked ? "\(keys) · tap fn to put them away" : "\(keys) for one key · double-tap fn to keep them"
+        }
         switch (once.isEmpty, locked.isEmpty) {
         case (true, true): return nil
         case (false, true): return "\(once) for the next key or click · double-tap to hold"
@@ -147,5 +212,24 @@ struct ModifierToggle: View {
             Image(systemName: "command")
         }
         .accessibilityLabel(isOn ? "Hide modifier keys" : "Show modifier keys")
+    }
+}
+
+extension FunctionKey {
+    var vncKey: VNCKeyCode {
+        switch self {
+        case .f1: .f1
+        case .f2: .f2
+        case .f3: .f3
+        case .f4: .f4
+        case .f5: .f5
+        case .f6: .f6
+        case .f7: .f7
+        case .f8: .f8
+        case .f9: .f9
+        case .f10: .f10
+        case .f11: .f11
+        case .f12: .f12
+        }
     }
 }

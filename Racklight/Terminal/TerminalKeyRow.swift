@@ -86,16 +86,22 @@ final class TerminalKeys {
 }
 
 /// The row of extra keys under the terminal, sitting on top of the keyboard when it's up:
-/// esc, ctrl, tab and a few symbols on the left (they scroll on narrow screens), the
-/// arrows and the keyboard button always on the right.
+/// fn, then esc, ctrl, tab and a few symbols (they scroll on narrow screens; fn turns
+/// them over to F1 to F12), and the arrows and the keyboard button on the right.
 struct TerminalKeyRow: View {
     let keys: TerminalKeys
     let palette: SkinPalette
 
+    @State private var fn = FnLatch()
+
     var body: some View {
         HStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
+            fnKey
+                .padding(.leading, 8)
+
+            // fn turns this part of the row over to F1 to F12.
+            FlipStack(flipped: fn.isOn) {
+                scrolling {
                     key("esc", label: "Escape") { keys.send([0x1B]) }
                     controlKey
                     key(symbol: "arrow.right.to.line", label: "Tab") { keys.send([0x09]) }
@@ -103,17 +109,16 @@ struct TerminalKeyRow: View {
                         key(symbol, label: symbol) { keys.send(symbol) }
                     }
                 }
-                .padding(.leading, 8)
-                .padding(.trailing, 14)
-            }
-            // A soft edge where the row runs on, so it reads as scrollable.
-            .mask(
-                HStack(spacing: 0) {
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 18)
+            } back: {
+                scrolling {
+                    ForEach(FunctionKey.allCases) { f in
+                        key(f.title, label: f.title) {
+                            keys.send(EscapeSequences.cmdF[f.rawValue - 1])
+                            fn.used()
+                        }
+                    }
                 }
-            )
+            }
 
             HStack(spacing: 5) {
                 RepeatKey(symbol: "arrow.left", label: "Left arrow", palette: palette) { keys.arrow(.left) }
@@ -132,6 +137,35 @@ struct TerminalKeyRow: View {
         .overlay(alignment: .top) { Rectangle().fill(palette.stroke).frame(height: palette.strokeWidth) }
     }
 
+    /// Keys that scroll sideways when they don't fit, with a soft edge where they run on.
+    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) { content() }
+                .padding(.leading, 1)
+                .padding(.trailing, 14)
+        }
+        .mask(
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 18)
+            }
+        )
+    }
+
+    private var fnKey: some View {
+        Button {
+            Haptics.choice()
+            fn.tap()
+        } label: {
+            Text("fn")
+        }
+        .buttonStyle(TerminalKeyStyle(palette: palette, lit: fn.state == .locked ? .held : fn.isOn ? .next : .off))
+        .accessibilityLabel("Function keys")
+        .accessibilityValue(fn.state == .locked ? "Showing" : fn.isOn ? "Showing for one key" : "Hidden")
+        .accessibilityHint("Tap for one function key. Double-tap to keep them.")
+    }
+
     private var controlKey: some View {
         Button {
             Haptics.choice()
@@ -139,7 +173,7 @@ struct TerminalKeyRow: View {
         } label: {
             Text("ctrl")
         }
-        .buttonStyle(TerminalKeyStyle(palette: palette, on: keys.control))
+        .buttonStyle(TerminalKeyStyle(palette: palette, lit: keys.control ? .next : .off))
         .accessibilityLabel("Control")
         .accessibilityValue(keys.control ? "On for the next key" : "Off")
         .accessibilityAddTraits(keys.control ? .isSelected : [])
@@ -168,13 +202,17 @@ struct TerminalKeyRow: View {
     }
 }
 
-/// A key in the row: small, in the look's card style. `on`: a held modifier.
+/// How a modifier-like key is lit, as on the modifier row: outlined for the next
+/// key, filled while held.
+private enum KeyLit { case off, next, held }
+
+/// A key in the row: small, in the look's card style.
 private struct TerminalKeyStyle: ButtonStyle {
     let palette: SkinPalette
-    var on = false
+    var lit = KeyLit.off
 
     func makeBody(configuration: Configuration) -> some View {
-        TerminalKeyFace(palette: palette, on: on, pressed: configuration.isPressed) {
+        TerminalKeyFace(palette: palette, lit: lit, pressed: configuration.isPressed) {
             configuration.label
         }
     }
@@ -182,17 +220,19 @@ private struct TerminalKeyStyle: ButtonStyle {
 
 private struct TerminalKeyFace<Label: View>: View {
     let palette: SkinPalette
-    let on: Bool
+    var lit = KeyLit.off
     let pressed: Bool
     @ViewBuilder let label: Label
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: palette.radius, style: .continuous)
         label
             .font(.system(size: 15, weight: .medium, design: .monospaced))
-            .foregroundStyle(on ? palette.onAccent : palette.text)
+            .foregroundStyle(lit == .held ? palette.onAccent : lit == .next ? palette.accent : palette.text)
             .padding(.horizontal, 7)
             .frame(minWidth: 34, minHeight: 38)
-            .paletteCard(palette, fill: on ? palette.accent : palette.surface)
+            .paletteCard(palette, fill: lit == .held ? palette.accent : palette.surface)
+            .overlay { if lit == .next { shape.strokeBorder(palette.accent, lineWidth: 2) } }
             .brightness(pressed ? -0.08 : 0)
             .feelPressEffect(pressed)
             .contentShape(Rectangle())
@@ -209,7 +249,7 @@ private struct RepeatKey: View {
     @State private var repeating: Task<Void, Never>?
 
     var body: some View {
-        TerminalKeyFace(palette: palette, on: false, pressed: repeating != nil) {
+        TerminalKeyFace(palette: palette, pressed: repeating != nil) {
             Image(systemName: symbol)
         }
         .gesture(
