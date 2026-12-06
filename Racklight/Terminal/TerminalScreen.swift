@@ -14,7 +14,9 @@ struct TerminalScreen: View {
 
     @Environment(\.skin) private var skin
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shell = ShellSession()
+    @State private var keys = TerminalKeys()
     @State private var username: String
     @State private var password: String
     @State private var asking = false
@@ -35,21 +37,16 @@ struct TerminalScreen: View {
     var body: some View {
         let p = skin.palette
         NavigationStack {
-            ZStack {
-                TerminalHost(shell: shell, palette: p, isActive: shell.phase == .open)
-                    .padding(.horizontal, 8)
-                    .padding(.top, 4)
-                    .opacity(shell.phase == .open || isEnded ? 1 : 0)
-                    .ignoresSafeArea(.container, edges: .bottom)
-
-                if asking {
-                    signIn(p)
-                } else if shell.phase == .connecting || shell.phase == .idle {
-                    connecting(p)
-                } else if case .ended(let message) = shell.phase {
-                    ended(p, message: message)
+            VStack(spacing: 0) {
+                screen(p)
+                // Esc, ctrl, tab and arrows: on top of the keyboard, or at the bottom
+                // when it's down.
+                if shell.phase == .open {
+                    TerminalKeyRow(keys: keys, palette: p)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .animation(reduceMotion ? Feel.reduced : Feel.panel, value: shell.phase == .open)
             .background(p.background.ignoresSafeArea())
             .navigationTitle(machine.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -63,6 +60,25 @@ struct TerminalScreen: View {
         .tint(skin.tint)
         .task { await begin() }
         .onDisappear { shell.stop() }
+    }
+
+    /// The terminal, with whatever covers it: sign-in, connecting, or how it ended.
+    private func screen(_ p: SkinPalette) -> some View {
+        ZStack {
+            TerminalHost(shell: shell, keys: keys, palette: p, isActive: shell.phase == .open)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+                .opacity(shell.phase == .open || isEnded ? 1 : 0)
+                .ignoresSafeArea(.container, edges: .bottom)
+
+            if asking {
+                signIn(p)
+            } else if shell.phase == .connecting || shell.phase == .idle {
+                connecting(p)
+            } else if case .ended(let message) = shell.phase {
+                ended(p, message: message)
+            }
+        }
     }
 
     private var isEnded: Bool {
@@ -185,6 +201,7 @@ struct TerminalScreen: View {
 /// what the shell prints comes back here.
 private struct TerminalHost: UIViewRepresentable {
     let shell: ShellSession
+    let keys: TerminalKeys
     let palette: SkinPalette
     let isActive: Bool
 
@@ -198,21 +215,29 @@ private struct TerminalHost: UIViewRepresentable {
         view.nativeForegroundColor = UIColor(palette.text)
         view.caretColor = UIColor(palette.accent)
         view.optionAsMetaKey = true
+        // Our own key row replaces SwiftTerm's stock one.
+        view.inputAccessoryView = nil
+        keys.view = view
         shell.output = { [weak view] bytes in view?.feed(byteArray: bytes) }
         return view
     }
 
     func updateUIView(_ view: TerminalView, context: Context) {
-        // The keyboard comes up once the shell is open, and goes when it ends.
-        if isActive, !view.isFirstResponder {
+        // The keyboard comes up when the shell opens, and goes when it ends. In between
+        // it's the user's: the key row can put it away.
+        if isActive, !context.coordinator.focused {
+            context.coordinator.focused = true
             DispatchQueue.main.async { _ = view.becomeFirstResponder() }
-        } else if !isActive, view.isFirstResponder {
-            _ = view.resignFirstResponder()
+        } else if !isActive {
+            context.coordinator.focused = false
+            if view.isFirstResponder { _ = view.resignFirstResponder() }
         }
     }
 
     final class Coordinator: NSObject, TerminalViewDelegate {
         let shell: ShellSession
+        /// Whether the keyboard was brought up for the open shell.
+        var focused = false
 
         init(shell: ShellSession) { self.shell = shell }
 
