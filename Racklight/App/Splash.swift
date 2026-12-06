@@ -1,6 +1,29 @@
 import SwiftUI
 
-/// The first second of Shellet. The crab scuttles in sideways from the edge, lands with
+/// The first second of Shellet, over the app while it loads underneath. Two styles: the
+/// crab typing at a terminal (the default) and the crab waving (the original, kept as a
+/// backup). `-splash.style wave` picks the backup; `-rlSkipSplash YES` turns it off
+/// (screenshots).
+struct SplashView: View {
+    let finish: () -> Void
+
+    enum Style: String { case terminal, wave }
+
+    static var isDisabled: Bool { UserDefaults.standard.bool(forKey: "rlSkipSplash") }
+
+    static var style: Style {
+        UserDefaults.standard.string(forKey: "splash.style").flatMap(Style.init(rawValue:)) ?? .terminal
+    }
+
+    var body: some View {
+        switch Self.style {
+        case .terminal: TerminalSplash(finish: finish)
+        case .wave: WaveSplash(finish: finish)
+        }
+    }
+}
+
+/// The first launch splash, kept as the backup style (`-splash.style wave`). The crab scuttles in sideways from the edge, lands with
 /// a little hop and waves, while the name settles under it (its shell is the computer).
 /// Then its computer screen lights up and opens outward to show the app, which has been
 /// loading underneath the whole time.
@@ -8,11 +31,9 @@ import SwiftUI
 /// About 1.3 s once iOS's launch zoom ends: ~0.4 s in, a wave, ~0.34 s out. It starts on
 /// the same dark as the static launch screen and the app icon (`LaunchBackground`), so
 /// icon, launch screen and splash read as one moment. A tap skips it. Reduce Motion: the
-/// crab and name, a short hold, a fade. `-rlSkipSplash YES` turns it off (screenshots).
-struct SplashView: View {
+/// crab and name, a short hold, a fade.
+struct WaveSplash: View {
     let finish: () -> Void
-
-    static var isDisabled: Bool { UserDefaults.standard.bool(forKey: "rlSkipSplash") }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var walks = 0
