@@ -24,6 +24,8 @@ struct MachineEditor: View {
     @State private var remember = true
     @State private var finding = false
     @State private var findFailed = false
+    @State private var proRequest: ProRequest?
+    @Environment(ProStore.self) private var pro
     @FocusState private var focus: Field?
 
     private enum Field { case name, host, away, username, password }
@@ -140,11 +142,38 @@ struct MachineEditor: View {
                 case .edit: break
                 }
             }
+            .proPaywall($proRequest)
         }
     }
 
     /// A second address for when the first doesn't answer, e.g. through Tailscale.
+    @ViewBuilder
     private var awaySection: some View {
+        if pro.isPro {
+            awayFields
+        } else {
+            // Part of Hither Pro: the row opens the paywall, led by this computer.
+            Section {
+                Button {
+                    Haptics.open()
+                    proRequest = ProRequest(feature: .away, machine: draft.name.isEmpty ? nil : draft)
+                } label: {
+                    LabeledContent {
+                        Text("Hither Pro")
+                    } label: {
+                        Label("Reach it from anywhere", systemImage: "globe")
+                    }
+                }
+            } header: {
+                skin.editorHeader("Away from home")
+            } footer: {
+                Text("With Hither Pro, Hither reaches this computer through Tailscale when you're away from home.")
+            }
+            .listRowBackground(skin.editorRowBackground)
+        }
+    }
+
+    private var awayFields: some View {
         Section {
             TextField("Tailscale name or 100.x address", text: awayText)
                 .keyboardType(.URL)

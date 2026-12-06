@@ -16,6 +16,8 @@ struct MachinePanel: View {
     @State private var controls: MacControls
     @State private var toast: FeelToastMessage?
     @State private var showingShelfEditor = false
+    @State private var proRequest: ProRequest?
+    @Environment(ProStore.self) private var pro
 
     init(machine: Machine, status: MachineStore.Status, connect: @escaping () -> Void,
          onUsername: @escaping (String) -> Void) {
@@ -36,7 +38,17 @@ struct MachinePanel: View {
 
                     primaryActions(p)
 
-                    if machine.kind == .mac {
+                    if machine.kind == .mac, !pro.isPro {
+                        ProLockCard(feature: .dashboard, palette: p) {
+                            Haptics.open()
+                            let online: Bool? = switch status {
+                            case .online: true
+                            case .offline: false
+                            case .unknown: nil
+                            }
+                            proRequest = ProRequest(feature: .dashboard, machine: machine, online: online)
+                        }
+                    } else if machine.kind == .mac {
                         // Same order and hidden parts as this Mac's Dashboard.
                         MacControlsSection(controls: controls, palette: p,
                                            showingShelfEditor: $showingShelfEditor,
@@ -74,7 +86,10 @@ struct MachinePanel: View {
             toast = FeelToastMessage(notice.text, kind: notice.isError ? .error : .success)
             controls.clearNotice()
         }
-        .task {
+        .proPaywall($proRequest)
+        .task(id: pro.isPro) {
+            // The controls are part of Hither Pro: no Remote Login connection without it.
+            guard pro.isPro else { return }
             #if DEBUG
             // Canned data needs no password: skip the Keychain and Face ID.
             if UserDefaults.standard.bool(forKey: "rlMockMac") {

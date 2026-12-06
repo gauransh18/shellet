@@ -1,0 +1,64 @@
+{
+  "identifier": "E48FC289-BE9F-4C48-A6A2-229D87931864",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "49.99",
+      "familyShareable": false,
+      "internalID": "6740000002",
+      "localizations": [
+        {
+          "description": "Every Hither Pro feature, paid once.",
+          "displayName": "Hither Pro Lifetime",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "app.racklight.pro.lifetime",
+      "referenceName": "Hither Pro Lifetime",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_applicationInternalID": "6740000000",
+    "_developerTeamID": "",
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [
+    {
+      "id": "51D893E8-1FA8-4C4E-8FB0-2DB501B55102",
+      "localizations": [],
+      "name": "Hither Pro",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "19.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6740000001",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Every computer, away access, the dashboard and every look.",
+              "displayName": "Hither Pro Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "app.racklight.pro.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Hither Pro Yearly",
+          "subscriptionGroupID": "51D893E8-1FA8-4C4E-8FB0-2DB501B55102",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

@@ -13,6 +13,8 @@ struct MachineListView: View {
     @State private var connectingID: Machine.ID?
     @State private var showingAppearance = false
     @State private var panelMachine: Machine?
+    @State private var proRequest: ProRequest?
+    @Environment(ProStore.self) private var pro
 
     var body: some View {
         Group {
@@ -52,6 +54,7 @@ struct MachineListView: View {
                          })
                 .presentationCornerRadius(skin.sheetCornerRadius)
         }
+        .proPaywall($proRequest)
         .sheet(isPresented: $showingAppearance) {
             AppearanceSettings()
                 .presentationCornerRadius(skin.sheetCornerRadius)
@@ -122,10 +125,25 @@ struct MachineListView: View {
     }
 
     private func addManually() {
+        guard canAddAnother() else { return }
         editor = EditorRequest(mode: .add, machine: Machine(name: "", host: ""))
     }
 
+    /// The free version keeps one computer; another one opens Hither Pro instead.
+    private func canAddAnother() -> Bool {
+        guard !pro.isPro, let first = store.machines.first else { return true }
+        Haptics.open()
+        let online: Bool? = switch store.status(for: first) {
+        case .online: true
+        case .offline: false
+        case .unknown: nil
+        }
+        proRequest = ProRequest(feature: .computers, machine: first, online: online)
+        return false
+    }
+
     private func add(_ service: BonjourBrowser.Service) {
+        guard canAddAnother() else { return }
         let machine = Machine(name: service.name,
                               host: service.host ?? "",
                               port: service.port ?? 5900,

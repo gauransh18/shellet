@@ -509,6 +509,8 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
     @State private var toast: FeelToastMessage?
     @State private var layout = DashboardLayout.standard
     @State private var arranging = false
+    @State private var proRequest: ProRequest?
+    @Environment(ProStore.self) private var pro
 
     private var isMac: Bool { machine?.kind == .mac }
 
@@ -528,11 +530,20 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                 .buttonStyle(PaletteTileButtonStyle(palette: p, tint: p.danger))
 
                 // The sections, in this computer's saved order.
-                let visible = layout.visible(isMac: isMac)
+                // The Mac's own controls are part of Hither Pro.
+                let shown = layout.visible(isMac: isMac)
+                let visible = pro.isPro ? shown : shown.filter { !$0.isMacOnly }
                 let firstMacPart = visible.first(where: MacControlsSection.parts.contains)
                 ForEach(visible) { section in
                     sectionView(section, palette: p, showsStatus: section == firstMacPart)
                         .transition(.opacity)
+                }
+
+                if isMac, !pro.isPro {
+                    ProLockCard(feature: .dashboard, palette: p) {
+                        Haptics.open()
+                        proRequest = ProRequest(feature: .dashboard, machine: machine, online: true)
+                    }
                 }
 
                 if let machine, !isMac {
@@ -575,6 +586,7 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
                     .presentationCornerRadius(skin.sheetCornerRadius)
             }
         }
+        .proPaywall($proRequest)
         .sheet(isPresented: $arranging) {
             ArrangeDashboard(layout: $layout, isMac: isMac, machineName: session.machineName)
                 .preferredColorScheme(skin.colorScheme)
@@ -591,9 +603,10 @@ private struct SessionControlsPage<Swipe: Gesture>: View {
             toast = FeelToastMessage(notice.text, kind: notice.isError ? .error : .success)
             controls?.clearNotice()
         }
-        .task {
+        .task(id: pro.isPro) {
             // Connect Remote Login once, in the background, with the session's account.
-            guard controls == nil, var machine, machine.kind == .mac else { return }
+            // The Mac's controls are part of Hither Pro: no connection without it.
+            guard pro.isPro, controls == nil, var machine, machine.kind == .mac else { return }
             // Same address the screen came in on, so controls work over Tailscale too.
             if let host = session.controlCredentials?.host { machine.host = host }
             let made = MacControls(machine: machine)

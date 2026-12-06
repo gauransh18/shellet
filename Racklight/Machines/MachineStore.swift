@@ -18,6 +18,8 @@ final class MachineStore {
     private(set) var status: [Machine.ID: Status] = [:]
     private(set) var routes: [Machine.ID: Route] = [:]
     private(set) var isChecking = false
+    /// Away-from-home addresses are part of Hither Pro; without it only home is tried.
+    var allowsAway = true
 
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
@@ -72,14 +74,14 @@ final class MachineStore {
     /// Its `host` is untouched, so it's safe to edit and save.
     func marked(_ machine: Machine) -> Machine {
         var shown = machine
-        shown.isAway = routes[machine.id] == .away && machine.hasAwayHost
+        shown.isAway = allowsAway && routes[machine.id] == .away && machine.hasAwayHost
         return shown
     }
 
     /// The machine as it should be dialled right now: with its away address in
     /// `host` when only that one answered. Never save the result; it's for connecting.
     func routed(_ machine: Machine) -> Machine {
-        guard routes[machine.id] == .away, let away = machine.awayHost, !away.isEmpty else { return machine }
+        guard allowsAway, routes[machine.id] == .away, let away = machine.awayHost, !away.isEmpty else { return machine }
         var target = machine
         target.host = away
         return target
@@ -123,7 +125,7 @@ final class MachineStore {
             return
         }
         #endif
-        if let (route, latency) = await Self.reach(machine) {
+        if let (route, latency) = await Self.reach(machine, allowsAway: allowsAway) {
             status[machine.id] = .online(latencyMs: latency)
             routes[machine.id] = route
         } else {
@@ -134,9 +136,9 @@ final class MachineStore {
 
     /// Which address answers, and how fast. Returns as soon as home answers; if
     /// only the away one has, gives home a moment more, then settles for away.
-    private nonisolated static func reach(_ machine: Machine) async -> (Route, Double)? {
+    private nonisolated static func reach(_ machine: Machine, allowsAway: Bool) async -> (Route, Double)? {
         enum Event { case home(Double?), away(Double?), settle }
-        let away = machine.hasAwayHost ? machine.awayHost ?? "" : nil
+        let away = allowsAway && machine.hasAwayHost ? machine.awayHost ?? "" : nil
         return await withTaskGroup(of: Event.self) { group in
             group.addTask { .home(await ReachabilityProbe.tcp(host: machine.host, port: machine.port)) }
             if let away {

@@ -5,6 +5,7 @@ struct RacklightApp: App {
     @State private var session = VNCSession()
     @State private var store = MachineStore()
     @State private var browser = BonjourBrowser()
+    @State private var pro = ProStore()
 
     init() {
         // Crisp: Racklight is a work tool you reach for many times a day. One word to change.
@@ -14,6 +15,7 @@ struct RacklightApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(session: session, store: store, browser: browser)
+                .environment(pro)
         }
     }
 }
@@ -23,14 +25,20 @@ struct RootView: View {
     let store: MachineStore
     let browser: BonjourBrowser
 
-    @AppStorage(Skin.storageKey) private var skin: Skin = .default
+    @AppStorage(Skin.storageKey) private var chosenSkin: Skin = .default
+    @Environment(ProStore.self) private var pro
     @AppStorage(Preferences.seenTutorial) private var seenTutorial = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Once per launch, over the app (which loads underneath, so it costs no time).
     @State private var showSplash = !SplashView.isDisabled
 
+    /// Every look but the default is part of Hither Pro. A choice made while Pro was
+    /// active is kept, and comes back if Pro does.
+    private var skin: Skin { pro.isPro ? chosenSkin : .default }
+
     var body: some View {
         content
+            .onChange(of: pro.isPro, initial: true) { _, isPro in store.allowsAway = isPro }
             .overlay {
                 if showSplash {
                     SplashView { showSplash = false }

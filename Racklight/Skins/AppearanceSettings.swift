@@ -3,7 +3,7 @@ import SwiftUI
 /// Config: everything you can tune, in one place. Theme, haptics, how the
 /// trackpad and the screen behave.
 struct AppearanceSettings: View {
-    @AppStorage(Skin.storageKey) private var skin: Skin = .default
+    @AppStorage(Skin.storageKey) private var chosenSkin: Skin = .default
     @AppStorage(Haptics.enabledKey) private var hapticsOn = true
     @AppStorage(Preferences.pointerSpeed) private var pointerSpeed = 1.0
     @AppStorage(Preferences.naturalScrolling) private var naturalScrolling = true
@@ -13,11 +13,22 @@ struct AppearanceSettings: View {
     @AppStorage(Preferences.lensMagnification) private var lensMagnification = 2.5
     @AppStorage(Preferences.followTyping) private var followTyping = true
     @Environment(\.dismiss) private var dismiss
+    @Environment(ProStore.self) private var pro
     @State private var showingTutorial = false
+    @State private var proRequest: ProRequest?
+    @State private var managingSubscription = false
+    @State private var restoring = false
+
+    /// The look in use: without Hither Pro, the default one.
+    private var skin: Skin { pro.isPro ? chosenSkin : .default }
 
     var body: some View {
         NavigationStack {
             Form {
+                if ProStore.sellsPro {
+                    proSection
+                }
+
                 Section {
                     NavigationLink {
                         ThemePicker()
@@ -127,6 +138,8 @@ struct AppearanceSettings: View {
         .preferredColorScheme(skin.colorScheme)
         .tint(skin.tint)
         .animation(Feel.swap, value: skin)
+        .proPaywall($proRequest)
+        .manageSubscriptionsSheet(isPresented: $managingSubscription)
         .fullScreenCover(isPresented: $showingTutorial) {
             TutorialView(mode: .revisit) { showingTutorial = false }
                 .environment(\.skin, skin)
@@ -136,10 +149,76 @@ struct AppearanceSettings: View {
     }
 }
 
+extension AppearanceSettings {
+    /// Hither Pro: what this Apple Account has, or the way to it.
+    @ViewBuilder
+    var proSection: some View {
+        Section {
+            switch pro.owned {
+            case .lifetime:
+                LabeledContent {
+                    Text("Lifetime")
+                } label: {
+                    Label("Hither Pro", systemImage: "checkmark.seal")
+                }
+            case .yearly(let renews, let willRenew):
+                LabeledContent {
+                    if let renews {
+                        Text("\(willRenew ? "Renews" : "Ends") \(renews.formatted(date: .abbreviated, time: .omitted))")
+                    } else {
+                        Text("Yearly")
+                    }
+                } label: {
+                    Label("Hither Pro", systemImage: "checkmark.seal")
+                }
+                Button("Manage Subscription") { managingSubscription = true }
+            case nil:
+                Button {
+                    Haptics.open()
+                    proRequest = ProRequest(feature: .all)
+                } label: {
+                    LabeledContent {
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    } label: {
+                        Label("Get Hither Pro", systemImage: "sparkles")
+                    }
+                }
+                Button {
+                    Task {
+                        restoring = true
+                        await pro.restore()
+                        restoring = false
+                    }
+                } label: {
+                    HStack {
+                        Text("Restore Purchases")
+                        if restoring {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(restoring)
+            }
+        } footer: {
+            if pro.owned == nil {
+                Text("Every computer, away from home, the dashboard and every look.")
+            }
+        }
+    }
+}
+
 /// Config › Theme: pick a look. Each option is previewed with that skin's real
 /// tiles on its real background, so what you see is what you get.
 struct ThemePicker: View {
     @AppStorage(Skin.storageKey) private var selection: Skin = .default
+    @Environment(ProStore.self) private var pro
+    @State private var proRequest: ProRequest?
+
+    /// Without Hither Pro, the default look is the one in use.
+    private var inUse: Skin { pro.isPro ? selection : .default }
 
     var body: some View {
         ScrollView {
@@ -150,8 +229,14 @@ struct ThemePicker: View {
                     .padding(.horizontal, 4)
 
                 ForEach(Skin.allCases) { skin in
-                    SkinOption(skin: skin, isSelected: skin == selection) {
-                        selection = skin
+                    let locked = !pro.isPro && skin != .default
+                    SkinOption(skin: skin, isSelected: skin == inUse, isLocked: locked) {
+                        if locked {
+                            Haptics.open()
+                            proRequest = ProRequest(feature: .looks)
+                        } else {
+                            selection = skin
+                        }
                     }
                 }
             }
@@ -160,6 +245,7 @@ struct ThemePicker: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color(.systemGroupedBackground))
+        .proPaywall($proRequest)
         .navigationTitle("Theme")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: selection) { _, _ in Haptics.isEnabled }
@@ -170,6 +256,7 @@ struct ThemePicker: View {
 private struct SkinOption: View {
     let skin: Skin
     let isSelected: Bool
+    var isLocked = false
     let onSelect: () -> Void
 
     var body: some View {
@@ -190,6 +277,14 @@ private struct SkinOption: View {
                             .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 8)
+                    if isLocked {
+                        Text("Pro")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .overlay(Capsule().strokeBorder(.separator))
+                    }
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
                         .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
@@ -210,7 +305,7 @@ private struct SkinOption: View {
         }
         .buttonStyle(FeelPress(size: .large))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(skin.name). \(skin.summary)")
+        .accessibilityLabel("\(skin.name). \(skin.summary)\(isLocked ? ". Part of Hither Pro." : "")")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
