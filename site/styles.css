@@ -440,3 +440,19 @@ h1 { font-size: clamp(46px, 6.4vw, 96px); }
   .cap p { display: none; }
   .hud { top: 14%; width: 150px; padding: 12px; }
 }
+
+/* ---------- Articles ---------- */
+.post { position: relative; z-index: 1; padding: 120px clamp(20px, 6vw, 40px) 110px; }
+.post article { max-width: 680px; margin: 0 auto; font-size: 19px; line-height: 1.7; }
+.post-head { margin-bottom: 36px; }
+.post-crab { width: 110px; height: auto; margin: 0 0 18px -6px; }
+.post h1 { font-size: clamp(36px, 5.4vw, 58px); }
+.standfirst { font-size: clamp(19px, 1.6vw, 22px); color: var(--ink-2); margin: 18px 0 0; }
+.post h2 { font-size: clamp(26px, 3vw, 34px); margin: 52px 0 6px; }
+.post p { margin: 14px 0; }
+.post a:not(.btn) { color: #A8381F; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.post a:not(.btn):hover { color: var(--ink); }
+.post code { font: 600 0.88em/1 var(--mono); background: rgba(43, 30, 23, 0.07); padding: 2px 6px; border-radius: 6px; }
+.post-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+.draft-note { margin: 0 0 28px; padding: 14px 16px; border-radius: 14px; background: #FFF4CC; border: 1.5px dashed #C9962B; font-size: 16px; line-height: 1.5; color: #5E4A3D; }
+.post-page .foot .sleepy { margin-top: -100px; }

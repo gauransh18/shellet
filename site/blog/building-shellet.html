@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>A Mac remote that needs nothing on the Mac · Shellet</title>
+  <meta name="description" content="How I built Shellet, a free, open-source iPhone and iPad app for controlling your Macs, using only what macOS already ships: Screen Sharing and Remote Login.">
+  <meta name="theme-color" content="#EFE3CF">
+  <meta property="og:title" content="A Mac remote that needs nothing on the Mac">
+  <meta property="og:description" content="Building Shellet with only what macOS already ships: Screen Sharing, Remote Login and a crab.">
+  <meta property="og:image" content="https://tryshellet.web.app/assets/og.png">
+  <meta property="og:url" content="https://tryshellet.web.app/blog/building-shellet">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tryshellet.web.app/blog/building-shellet">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css?v=7">
+</head>
+<body class="post-page">
+  <a class="skip" href="#post">Skip to the article</a>
+
+  <header class="top solid">
+    <a class="brand" href="/" aria-label="Shellet home">
+      <img src="/assets/favicon.png" alt="" width="28" height="28">
+      <span>Shellet</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/#mac">Setup</a>
+      <a href="/#looks">Looks</a>
+      <a href="/#free">Open source</a>
+      <a href="/blog/building-shellet" aria-current="page">Story</a>
+      <a class="btn small" href="https://github.com/gauransh18/shellet">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="post" id="post">
+    <article>
+      <header class="post-head">
+        <img class="post-crab" src="/assets/crab-hello.webp" alt="" width="160" height="160">
+        <p class="kicker">Building Shellet</p>
+        <h1>A Mac remote that needs nothing on the Mac</h1>
+        <p class="standfirst">How I built a free iPhone and iPad app that shows your Mac’s screen, turns your phone into its trackpad and keyboard, and gives you a terminal, using only what macOS already ships.</p>
+      </header>
+
+      <p>There are good apps for controlling a Mac from a phone. Most of them want something first: an account, a helper app running on the Mac, a subscription, sometimes all three. I wanted to see how far I could get with none of those.</p>
+
+      <h2>The rule: nothing to install</h2>
+      <p>Every Mac already ships with two servers. <b>Screen Sharing</b> is a VNC server: it sends the screen as pictures and takes pointer and keyboard events back. <b>Remote Login</b> is an SSH server: it runs commands. Both sit behind two switches in System Settings › General › Sharing.</p>
+      <p>So Shellet is only a client. It finds Macs on your network by itself over Bonjour, talks to those two servers directly, and that’s it. No account, no relay, no cloud. Your passwords stay in the iPhone’s Keychain, behind Face ID.</p>
+
+      <h2>The screen, and a phone that’s a trackpad</h2>
+      <p>For VNC I used <a href="https://github.com/royalapplications/royalvnc">RoyalVNCKit</a>. The first surprise came early. In a Debug build, connecting took about twenty seconds; in a Release build, about 1.6. The slow part is the key exchange Apple’s Screen Sharing uses, which crawls without compiler optimisations. Lesson learned: never judge speed in Debug.</p>
+      <p>The bigger design choice was to treat the phone as a <em>trackpad</em>, not a touchscreen. Tapping exactly where you want on a shrunken Mac desktop is miserable. So one finger moves the pointer, a tap clicks, a two-finger tap right-clicks, holding drags, and two fingers scroll. Three-finger swipes become the Mac’s own shortcuts: swiping up sends ⌃↑ for Mission Control, sideways moves between Spaces.</p>
+      <p>The modifier keys took a few tries. Tap ⌘ and it applies to the next key or click. Double-tap it and it stays held down on the Mac, so ⌘-click and ⇧-drag just work. A small line above the keys always says what’s held, because nothing is worse than a stuck modifier you can’t see.</p>
+
+      <h2>Controls and a real terminal, over SSH</h2>
+      <p>Remote Login opens up everything else. The dashboard runs small commands over SSH with <a href="https://github.com/orlandos-nl/Citadel">Citadel</a>: volume, brightness, sleep, restart, battery, Bluetooth, opening apps. You can arrange it differently for each Mac.</p>
+      <p>Since SSH was already there, a terminal was a short step. It’s <a href="https://github.com/migueldeicaza/SwiftTerm">SwiftTerm</a> on top of the same connection, and it works with any SSH server, not just Macs: a Linux box, a Raspberry Pi. A phone keyboard has no esc, ctrl or arrows, so there’s a key row for them. Ctrl stays on for the next key, so ctrl then c is Ctrl-C, and the arrows repeat while you hold them. Tap fn and the row flips over, like a split-flap board, to F1 through F12.</p>
+      <p>A few things macOS doesn’t offer over SSH at all, like the brightness and volume of an external display. For those there’s Shellet Tools, a small optional helper the app installs over SSH with one tap. Everything else works without it.</p>
+
+      <h2>Away from home</h2>
+      <p>Each computer can have a second address for when you’re out, usually its <a href="https://tailscale.com">Tailscale</a> name. The app tries home first, then away. The connection still goes straight from your phone to your Mac, over your own network. There is no server of mine in the middle, because I don’t have one.</p>
+
+      <h2>The bug that taught me how iOS treats sockets</h2>
+      <p>For a while, leaving the app for a moment and coming back gave you a big red error: couldn’t reach the Mac. The Mac was fine. iOS had quietly cut the network connection while the app was in the background, which it does to every app.</p>
+      <p>The fix was to stop fighting it. When you leave, Shellet now closes the session itself, cleanly, and remembers where you were. When you come back, it asks for Face ID and reconnects on the same page. If you cancel Face ID, you land back on your list of computers with no error, because nothing went wrong.</p>
+
+      <h2>A crab</h2>
+      <p>Hermit crabs live in borrowed shells. Shellet’s crab lives in a little retro computer, which felt right for an app that carries your Mac around. When the app opens, the crab types <code>shellet</code> on its own screen and you dive into it. The <a href="/">website</a> does the same thing as you scroll.</p>
+      <p>The app also has six looks: Console, Night Rack, Paper, Modular, Pop and Hello. Each is a whole design rather than a colour swap. Hello puts a face on every computer.</p>
+
+      <h2>The name</h2>
+      <p>It started as Racklight, then became Hither, which means “to this place.” A week before launch I found a live product, in the same space, already called Hither. So it’s Shellet now: the crab’s shell, the shell you get over SSH, and a small one at that.</p>
+
+      <h2>Free, and how it pays for itself</h2>
+      <p>Shellet is free software under the GPLv3. Build it from the repository with Xcode and every feature is unlocked, now and later. An App Store version will come too, free for one Mac at home, with an optional Pro upgrade for more computers, away access, the dashboard and every look. That’s what pays for the work. Copies you build yourself keep everything.</p>
+
+      <h2>Try it, break it</h2>
+      <p>This is version 0.1. It’s been tested on a handful of Macs and keyboard layouts, so expect rough edges. One I already know about: if the network drops mid-session, the error reads as if it never connected. Build it, try it on your Mac, and tell me what breaks. The <a href="https://github.com/gauransh18/shellet/issues">starter issues</a> are a good place to begin if you want to help.</p>
+
+      <div class="post-ctas">
+        <a class="btn primary" href="https://github.com/gauransh18/shellet">Get it on GitHub</a>
+        <a class="btn ghost" href="/">See it in action</a>
+      </div>
+    </article>
+  </main>
+
+  <footer class="foot">
+    <img class="sleepy" src="/assets/crab-sleep.webp" alt="" width="150" height="150" loading="lazy">
+    <p><b>Shellet</b> is free software under the GPLv3. Not made by or affiliated with Apple. Mac, iPhone and iPad are trademarks of Apple Inc.</p>
+    <p class="links"><a href="https://github.com/gauransh18/shellet">GitHub</a><a href="https://github.com/gauransh18/shellet/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/gauransh18/shellet/blob/main/TRADEMARKS.md">Trademarks</a></p>
+  </footer>
+</body>
+</html>
