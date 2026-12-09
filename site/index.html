@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shellet: your Mac, from your iPhone and iPad</title>
+  <meta name="description" content="Shellet puts your Mac's screen, a trackpad, a keyboard, the volume and brightness, and a real terminal on your iPhone and iPad. Free and open source.">
+  <meta name="theme-color" content="#EFE3CF">
+  <meta property="og:title" content="Shellet: your Mac, from your iPhone and iPad">
+  <meta property="og:description" content="The screen, a trackpad, a keyboard, the controls and a terminal. Free and open source.">
+  <meta property="og:image" content="https://shellet.web.app/assets/og.png">
+  <meta property="og:url" content="https://shellet.web.app/">
+  <link rel="canonical" href="https://shellet.web.app/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" as="image" href="/assets/crab-body.webp">
+  <link rel="stylesheet" href="/styles.css?v=6">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="#top" aria-label="Shellet, back to top">
+      <img src="/assets/favicon.png" alt="" width="28" height="28">
+      <span>Shellet</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="#mac">Setup</a>
+      <a href="#looks">Looks</a>
+      <a href="#free">Open source</a>
+      <a class="btn small" href="https://github.com/gauransh18/shellet">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- The hero and the dive into the crab's screen share one pinned stage. -->
+    <section class="dive" id="top" aria-label="What Shellet does">
+      <div class="stage" id="stage">
+
+        <div class="hero-copy" id="hero-copy">
+          <p class="kicker">Free and open source · iPhone and iPad</p>
+          <h1>Your Mac,<br>on a crab’s back.</h1>
+          <p class="lede">Shellet puts your Mac’s screen, a trackpad, a keyboard, the volume and brightness, and a real terminal on your iPhone and iPad. No account, no cloud, nothing you have to install on the Mac.</p>
+          <div class="ctas">
+            <a class="btn primary" href="https://github.com/gauransh18/shellet">Get it on GitHub</a>
+            <a class="btn ghost" href="#mac">How it sets up</a>
+          </div>
+          <p class="note">Free. Build it with Xcode for now; an App Store version comes later.</p>
+        </div>
+
+        <button class="crab" id="crab" type="button" aria-label="The Shellet crab. Press to make it wave.">
+          <img class="crab-body" src="/assets/crab-body.webp" alt="" width="591" height="600">
+          <span class="crab-screen" aria-hidden="true">
+            <span class="glow"></span>
+            <span class="line"><span class="ps">$</span>&nbsp;<span class="typed" id="typed"></span><span class="cursor"></span></span>
+          </span>
+          <img class="crab-claw" id="claw" src="/assets/crab-claw.webp" alt="" width="591" height="600">
+        </button>
+
+        <p class="scroll-hint" id="scroll-hint" aria-hidden="true"><span>Scroll into its screen</span></p>
+
+        <!-- The Mac, seen through the crab's screen. -->
+        <div class="screen" id="screen" data-ch="0" aria-hidden="true">
+          <div class="screen-inner" id="screen-inner">
+            <div class="desk" id="desk">
+              <div class="menubar">
+                <span class="apple-dot"></span><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span>
+                <span class="spacer"></span><span id="clock">9:41</span>
+              </div>
+
+              <div class="win finder" id="finder">
+                <div class="win-bar"><i></i><i></i><i></i><span>Home</span></div>
+                <div class="finder-body">
+                  <div class="side"><span>Recents</span><span>Applications</span><span>Desktop</span><span>Documents</span><span>Downloads</span></div>
+                  <div class="icons">
+                    <div class="ic folder" data-name="Applications"><span></span>Applications</div>
+                    <div class="ic folder" data-name="Desktop"><span></span>Desktop</div>
+                    <div class="ic folder" data-name="Documents"><span></span>Documents</div>
+                    <div class="ic folder" data-name="Downloads"><span></span>Downloads</div>
+                    <div class="ic folder" data-name="Projects"><span></span>Projects</div>
+                    <div class="ic file" data-name="render.sh"><span></span>render.sh</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="win note-win" id="note-win">
+                <div class="win-bar"><i></i><i></i><i></i><span>Untitled</span></div>
+                <div class="note-body"><span id="note-text"></span><span class="caret"></span></div>
+              </div>
+
+              <div class="hud" id="hud"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><div class="hud-bar"><i id="hud-fill"></i></div></div>
+              <div class="dim" id="dim"></div>
+
+              <svg class="pointer" id="pointer" viewBox="0 0 20 28" width="20" height="28"><path d="M2 2v20l5.2-5 3.6 8.2 3.4-1.5-3.5-8H17z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            </div>
+
+            <!-- The phone, in the app's Console look. -->
+            <div class="phone" id="phone">
+              <div class="island"></div>
+              <div class="page pad-page">
+                <div class="tabs"><span>Dashboard</span><span class="on">Trackpad</span><span>Screen</span></div>
+                <div class="pad" id="pad">
+                  <canvas id="pad-dots"></canvas>
+                  <span class="pad-hint" id="pad-hint">Drag here</span>
+                  <span class="finger" id="finger"></span>
+                </div>
+              </div>
+              <div class="page key-page">
+                <div class="note-mirror">Typing on <b>Studio Mac</b></div>
+                <div class="keyrow" id="keyrow">
+                  <span class="k fn" id="fn">fn</span>
+                  <div class="flip" id="flip">
+                    <div class="face front"><span class="k">⌃</span><span class="k">⌥</span><span class="k">⇧</span><span class="k">⌘</span><span class="k">⇥</span></div>
+                    <div class="face back"><span class="k">F1</span><span class="k">F2</span><span class="k">F3</span><span class="k">F4</span><span class="k">F5</span></div>
+                  </div>
+                  <span class="k">esc</span>
+                </div>
+                <div class="kb" id="kb"></div>
+              </div>
+              <div class="page ctl-page">
+                <div class="tabs"><span class="on">Dashboard</span><span>Trackpad</span><span>Screen</span></div>
+                <div class="tile"><span>Volume</span><div class="slider"><i id="vol"></i></div></div>
+                <div class="tile"><span>Brightness</span><div class="slider"><i id="bri"></i></div></div>
+                <div class="tiles2"><div class="tile btnish">Sleep</div><div class="tile btnish">Restart</div></div>
+                <div class="tile batt"><span>Battery</span><b>87%</b></div>
+              </div>
+              <div class="page term-page">
+                <div class="term-title">Studio Mac</div>
+                <pre class="term" id="term"></pre>
+                <div class="keyrow small"><span class="k">fn</span><span class="k">esc</span><span class="k">ctrl</span><span class="k">⇥</span><span class="k">↑</span><span class="k">↓</span></div>
+              </div>
+            </div>
+
+            <div class="captions" id="captions">
+              <div class="cap" data-i="0"><h2>Your finger here.<br>Your pointer there.</h2><p>Drag on the phone and the pointer moves on the Mac. Tap to click, two fingers to scroll, three for Mission Control. <em class="try">Try it: drag on the phone.</em></p></div>
+              <div class="cap" data-i="1"><h2>Type from the couch.</h2><p>A full keyboard, dictation, and the keys a phone doesn’t have: esc, tab, ⌃ ⌥ ⇧ ⌘. Tap fn and the row turns over to F1 through F12.</p></div>
+              <div class="cap" data-i="2"><h2>The controls you’d walk over for.</h2><p>Volume, brightness, sleep and restart, even for an external display. Arrange them how you like, per Mac.</p></div>
+              <div class="cap" data-i="3"><h2>A real terminal.</h2><p>A shell on your Mac, or on any Linux box or Raspberry Pi you can SSH into.</p></div>
+            </div>
+            <ol class="chapters" id="chapters"><li></li><li></li><li></li><li></li></ol>
+          </div>
+          <img class="glare" id="glare" src="/assets/screen-glare.webp" alt="" width="591" height="600">
+        </div>
+      </div>
+    </section>
+
+    <!-- Accessible summary of the pinned demo, for screen readers. -->
+    <section class="sr-only" aria-label="Features">
+      <h2>What it does</h2>
+      <ul>
+        <li>The Mac’s screen on your phone, over Screen Sharing.</li>
+        <li>A trackpad: tap to click, two fingers to scroll, three for Mission Control.</li>
+        <li>A keyboard with esc, tab, the modifier keys and F1 to F12, plus dictation.</li>
+        <li>Volume, brightness, sleep and restart.</li>
+        <li>A terminal on any Mac or Linux machine over SSH.</li>
+      </ul>
+    </section>
+
+    <section class="mac" id="mac">
+      <div class="mac-copy reveal">
+        <h2>Nothing to install on the Mac.</h2>
+        <p>Shellet talks to what macOS already has. Two switches in System Settings › General › Sharing, and the crab finds your Mac on its own.</p>
+        <p class="aside">Away from home? It works over Tailscale, so your Macs stay on your own network.</p>
+      </div>
+      <div class="settings reveal" id="settings">
+        <img class="peek" src="/assets/crab-hello.webp" alt="" width="200" height="200" loading="lazy">
+        <div class="set-head">Sharing</div>
+        <label class="row"><span><b>Screen Sharing</b><small>The screen, trackpad and keyboard</small></span><input type="checkbox" class="toggle" data-auto aria-label="Screen Sharing"></label>
+        <label class="row"><span><b>Remote Login</b><small>The controls and the terminal</small></span><input type="checkbox" class="toggle" data-auto aria-label="Remote Login"></label>
+      </div>
+    </section>
+
+    <section class="looks" id="looks">
+      <div class="looks-copy reveal">
+        <h2>Six looks, each one a whole design.</h2>
+        <p>Console, Night Rack, Paper, Modular, Pop and Hello. Not colour swaps: each changes the type, the shapes and how things move.</p>
+      </div>
+      <figure class="shots reveal">
+        <img src="/assets/screens.webp" alt="Shellet in four screens: the Console look's list of computers, a terminal on a Mac, and the Paper and Hello looks" width="1828" height="977" loading="lazy">
+      </figure>
+    </section>
+
+    <section class="free" id="free">
+      <div class="free-card reveal">
+        <h2>Free, and staying free.</h2>
+        <p>Shellet is free software under the GPLv3. Build it yourself with Xcode and every feature is yours. An App Store version comes later, free for one Mac at home, with an optional Pro upgrade that pays for the work.</p>
+        <div class="ctas">
+          <a class="btn primary" href="https://github.com/gauransh18/shellet">Get it on GitHub</a>
+          <a class="btn ghost" href="https://github.com/gauransh18/shellet#build-it">Build instructions</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <img class="sleepy" src="/assets/crab-sleep.webp" alt="" width="150" height="150" loading="lazy">
+    <p><b>Shellet</b> is free software under the GPLv3. Not made by or affiliated with Apple. Mac, iPhone and iPad are trademarks of Apple Inc.</p>
+    <p class="links"><a href="https://github.com/gauransh18/shellet">GitHub</a><a href="https://github.com/gauransh18/shellet/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/gauransh18/shellet/blob/main/TRADEMARKS.md">Trademarks</a></p>
+  </footer>
+
+  <script src="/main.js?v=5" defer></script>
+</body>
+</html>
