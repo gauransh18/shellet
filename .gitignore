@@ -31,3 +31,6 @@ Config/Local.xcconfig
 # Eval evidence (screenshots, logs): local only, can show real computers on the network.
 evals/runs/
 evals.local.env
+
+# Firebase deploy cache.
+.firebase/
