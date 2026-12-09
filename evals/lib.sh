@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shared helpers for Hither's /eval checks. Sourced, not run.
+# Shared helpers for Shellet's /eval checks. Sourced, not run.
 set -uo pipefail
 
 ROOT="${EVAL_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -13,8 +13,8 @@ RELEASE_DD="$ROOT/build/eval-release"
 DEBUG_DD="$ROOT/build/eval-debug"
 RELEASE_APP="$RELEASE_DD/Build/Products/Release-iphonesimulator/Racklight.app"
 DEBUG_APP="$DEBUG_DD/Build/Products/Debug-iphonesimulator/Racklight.app"
-IPHONE_NAME="${HITHER_EVAL_IPHONE:-iPhone 17 Pro}"
-IPAD_NAME="${HITHER_EVAL_IPAD:-iPad Pro 11-inch (M5)}"
+IPHONE_NAME="${SHELLET_EVAL_IPHONE:-iPhone 17 Pro}"
+IPAD_NAME="${SHELLET_EVAL_IPAD:-iPad Pro 11-inch (M5)}"
 CHECK_DIR="${EVAL_CHECK_DIR:-$ROOT/build/eval-scratch}"
 mkdir -p "$CHECK_DIR"
 
@@ -22,13 +22,13 @@ mkdir -p "$CHECK_DIR"
 [ -f "$ROOT/evals.local.env" ] && { set -a; . "$ROOT/evals.local.env"; set +a; }
 # Fallback test target: the Linux VNC spike server from spike.local.env (see PLAN.md).
 # It is not a Mac, so checks that need a Mac treat it as missing.
-if [ -z "${HITHER_EVAL_VNC_HOST:-}" ] && [ -f "$ROOT/spike.local.env" ]; then
-  HITHER_EVAL_VNC_HOST=$(. "$ROOT/spike.local.env"; echo "${VNC_HOST:-}")
-  HITHER_EVAL_VNC_PORT=$(. "$ROOT/spike.local.env"; echo "${VNC_PORT:-5900}")
-  HITHER_EVAL_VNC_KIND=linux
-  export HITHER_EVAL_VNC_HOST HITHER_EVAL_VNC_PORT HITHER_EVAL_VNC_KIND
+if [ -z "${SHELLET_EVAL_VNC_HOST:-}" ] && [ -f "$ROOT/spike.local.env" ]; then
+  SHELLET_EVAL_VNC_HOST=$(. "$ROOT/spike.local.env"; echo "${VNC_HOST:-}")
+  SHELLET_EVAL_VNC_PORT=$(. "$ROOT/spike.local.env"; echo "${VNC_PORT:-5900}")
+  SHELLET_EVAL_VNC_KIND=linux
+  export SHELLET_EVAL_VNC_HOST SHELLET_EVAL_VNC_PORT SHELLET_EVAL_VNC_KIND
 fi
-RELAY_PORT="${HITHER_EVAL_RELAY_PORT:-15901}"
+RELAY_PORT="${SHELLET_EVAL_RELAY_PORT:-15901}"
 
 reason() { echo "REASON: $*"; }
 
@@ -69,7 +69,7 @@ crashes_since() {
 import glob, os, sys
 since = float(sys.argv[1])
 base = os.path.expanduser("~/Library/Logs/DiagnosticReports")
-for pattern in ("Racklight*.ips", "Racklight*.crash", "Hither*.ips", "*/Racklight*.ips"):
+for pattern in ("Racklight*.ips", "Racklight*.crash", "Shellet*.ips", "*/Racklight*.ips"):
     for path in glob.glob(os.path.join(base, pattern)):
         if os.path.getmtime(path) >= since:
             print(path)

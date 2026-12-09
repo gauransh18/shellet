@@ -15,7 +15,7 @@ Shellet is free software under the GPLv3. For now you get it by building it your
 with Xcode (below), and everything is free. An App Store version comes later.
 
 <p align="center">
-  <img src="docs/images/splash.gif" width="220" alt="Shellet opening: the crab walks in, waves, its screen lights up and the app opens out of it">
+  <img src="docs/images/splash.gif" width="220" alt="Shellet opening: the crab walks in, types shellet on its own screen, and the app opens out of that screen">
 </p>
 
 ![Shellet in four screens: the Console look's list of computers, a terminal on a Mac, and the Paper and Hello looks](docs/images/screens.png)

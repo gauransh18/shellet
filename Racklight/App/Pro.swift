@@ -13,9 +13,9 @@ import Observation
 @MainActor
 @Observable
 final class ProStore {
-    static let yearlyID = "app.racklight.pro.yearly"
-    static let lifetimeID = "app.racklight.pro.lifetime"
-    static let productIDs = [yearlyID, lifetimeID]
+    nonisolated static let yearlyID = "app.racklight.pro.yearly"
+    nonisolated static let lifetimeID = "app.racklight.pro.lifetime"
+    nonisolated static let productIDs = [yearlyID, lifetimeID]
     static let officialBundleID = "app.racklight.spike"
 
     /// The plans as they're shown, yearly first.

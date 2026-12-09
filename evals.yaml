@@ -1,18 +1,18 @@
-# Ship checks for Hither, run with /eval. Each rule below is fixed before a run starts;
+# Ship checks for Shellet, run with /eval. Each rule below is fixed before a run starts;
 # change a rule only between runs (the results file records which version of this file
 # each run used). Scripts live in evals/.
-project: Hither
+project: Shellet
 results: eval-results.md
 artifacts: evals/runs
 
 notes: |
-  Simulators: iPhone 17 Pro and iPad Pro 11-inch (M5) by default (HITHER_EVAL_IPHONE,
-  HITHER_EVAL_IPAD to change). The release-build check makes the Release app every later
+  Simulators: iPhone 17 Pro and iPad Pro 11-inch (M5) by default (SHELLET_EVAL_IPHONE,
+  SHELLET_EVAL_IPAD to change). The release-build check makes the Release app every later
   check installs (a check whose script finds no app fails on its own, so warnings in the
   build never block the other checks); looks makes its own Debug build (demo mode is Debug-only).
 
-  Test VNC target: evals.local.env (gitignored) may set HITHER_EVAL_VNC_HOST, _PORT,
-  _USER, _PASSWORD and HITHER_EVAL_VNC_KIND=mac for a dedicated test account on a Mac with
+  Test VNC target: evals.local.env (gitignored) may set SHELLET_EVAL_VNC_HOST, _PORT,
+  _USER, _PASSWORD and SHELLET_EVAL_VNC_KIND=mac for a dedicated test account on a Mac with
   Screen Sharing on. Without it, the Linux spike server from spike.local.env is used where a
   Mac is not required (it must be running: see PLAN.md). Never use this computer's own
   Screen Sharing: that puts a real desktop on screen. Read the password from the env file
@@ -75,7 +75,7 @@ checks:
     name: Connects to a Mac in under 3 seconds (Release build)
     how: agent
     steps: |
-      1. Needs a test Mac: HITHER_EVAL_VNC_KIND=mac with host, user and password in
+      1. Needs a test Mac: SHELLET_EVAL_VNC_KIND=mac with host, user and password in
          evals.local.env. If there is none, record FAIL "blocked: no test Mac configured".
          A non-Mac server does not count (the Mac's key exchange is the slow part).
       2. `evals/seed-machines.sh --seed` (Release build, fresh install, "Test VNC" saved).
